@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../shared/game-state";
 import type { BazaarCodexState } from "../shared/codex";
+import type { MatchHistoryState } from "../shared/match-history";
 
 contextBridge.exposeInMainWorld("grimoire", {
   getCodex: (): Promise<BazaarCodexState> => ipcRenderer.invoke("grimoire:get-codex"),
@@ -27,5 +28,12 @@ contextBridge.exposeInMainWorld("grimoire", {
     const listener = (_event: Electron.IpcRendererEvent, status: GameProcessStatus) => callback(status);
     ipcRenderer.on("grimoire:game-process-status", listener);
     return () => ipcRenderer.removeListener("grimoire:game-process-status", listener);
+  },
+  getMatchHistory: (): Promise<MatchHistoryState> => ipcRenderer.invoke("grimoire:get-match-history"),
+  refreshMatchHistory: (): Promise<MatchHistoryState> => ipcRenderer.invoke("grimoire:refresh-match-history"),
+  onMatchHistoryUpdate: (callback: (state: MatchHistoryState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: MatchHistoryState) => callback(state);
+    ipcRenderer.on("grimoire:match-history", listener);
+    return () => ipcRenderer.removeListener("grimoire:match-history", listener);
   }
 });
