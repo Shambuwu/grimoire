@@ -1387,3 +1387,43 @@ body:has(.overlay-shell-expanded),
   .diagnostics-status-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .diagnostics-heading { flex-direction: column; }
 }
+
+/* Game overlay: the native window remains transparent. Only the card watchlist
+   opts into pointer events, matching Reliquary's HUD interaction model. */
+html.grimoire-overlay-mode,
+body.grimoire-overlay-mode {
+  width: 100%;
+  height: 100%;
+  min-width: 0 !important;
+  min-height: 0;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+body.grimoire-overlay-mode #root {
+  width: 100vw;
+  height: 100vh;
+  min-width: 0 !important;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent !important;
+}
+.grimoire-overlay-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 10px;
+  overflow: hidden;
+  background: transparent !important;
+  pointer-events: none;
+}
+.grimoire-overlay-root > .overlay-advisor-stage,
+.grimoire-overlay-root > .overlay-advisor-panel {
+  pointer-events: auto;
+}
+.grimoire-overlay-root > .overlay-advisor-panel {
+  width: 342px;
+  min-width: min(342px, calc(100vw - 20px));
+  max-width: calc(100vw - 20px);
+}
