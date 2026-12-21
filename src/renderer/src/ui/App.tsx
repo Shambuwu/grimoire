@@ -170,9 +170,17 @@ export default function App() {
   const liveShopIds = snapshotShop
     .map((item) => item.definitionId)
     .filter((id): id is string => !!id);
-  // Once the live adapter is present, its current game model is authoritative.
-  // Player.log remains a fallback for installations where the plugin is absent.
-  const liveAdapterAvailable = snapshot?.game.detected === true;
+  // Never use a retained snapshot after the plugin disconnects or stops
+  // publishing. Player.log remains the fallback when the live adapter is absent.
+  const snapshotAgeMs = snapshot
+    ? Date.now() - Date.parse(snapshot.capturedAt)
+    : Number.POSITIVE_INFINITY;
+  const liveAdapterAvailable =
+    bridgeStatus.pluginConnected &&
+    snapshot?.game.detected === true &&
+    Number.isFinite(snapshotAgeMs) &&
+    snapshotAgeMs >= 0 &&
+    snapshotAgeMs < 5000;
   const recommendationBoardIds = [...new Set(liveAdapterAvailable ? liveBoardIds : observedBoardIds)];
   const recommendationStashIds = [...new Set(liveAdapterAvailable ? liveStashIds : observedStashIds)];
   const recommendationShopIds = [...new Set(liveAdapterAvailable ? liveShopIds : [])];
@@ -205,11 +213,11 @@ export default function App() {
   }, [overlay, recommendationHero, recommendationBoardKey, recommendationStashKey, recommendationShopKey]);
 
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
-  const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
+  const isConnected = liveAdapterAvailable && !isDemo;
   const connectionState = isDemo ? "demo" : isConnected ? "connected" : "waiting";
   const connectionLabel = isDemo ? "DEMO SIGNAL" : isConnected ? "PLUGIN CONNECTED" : "PLUGIN NOT CONNECTED";
   const gameIsRunning = gameProcessStatus.running;
-  const liveDataAvailable = Boolean(snapshot && !isDemo && snapshot.game.detected && bridgeStatus.pluginConnected);
+  const liveDataAvailable = Boolean(liveAdapterAvailable && !isDemo);
   const gameStatusTitle = gameProcessStatus.error
     ? "GAME STATUS UNAVAILABLE"
     : gameIsRunning
