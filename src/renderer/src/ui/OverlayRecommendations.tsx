@@ -437,7 +437,7 @@ export default function OverlayRecommendations({
               )}
             </section>
             <div className="advisor-feed-footer">
-              <span>{state.stale ? "CACHED DATA" : "LIVE CORPUS"}</span>
+              <span>{state.stale ? "CACHED DATA" : "LATEST CORPUS"}</span>
               <span>{shortDate(state.windowStart)} – {shortDate(state.windowEnd)}</span>
               <small>{state.corpusBuildCount ? numberText(state.corpusBuildCount) + " hero builds in the feed" : "No build rows available"}</small>
             </div>
