@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import type { GameItem, GameStateSnapshot, Observed } from "../../../shared/game-state";
+import type { BridgeStatus, GameItem, GameStateSnapshot, Observed } from "../../../shared/game-state";
 
 type Section = "home" | "codex" | "journal" | "settings";
 type JournalNote = { id: string; text: string; createdAt: string };
@@ -67,6 +67,9 @@ function EmptyState({ title, children }: { title: string; children: string }) {
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<GameStateSnapshot | null>(null);
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>({
+    pluginConnected: false, pluginVersion: null, connectedAt: null, lastSnapshotAt: null
+  });
   const [activeSection, setActiveSection] = useState<Section>("home");
   const [searchQuery, setSearchQuery] = useState("");
   const [itemFilter, setItemFilter] = useState<ItemFilter>("all");
@@ -77,7 +80,13 @@ export default function App() {
 
   useEffect(() => {
     window.grimoire.getState().then(setSnapshot).catch(() => undefined);
-    return window.grimoire.onState(setSnapshot);
+    window.grimoire.getBridgeStatus().then(setBridgeStatus).catch(() => undefined);
+    const stopState = window.grimoire.onState(setSnapshot);
+    const stopBridgeStatus = window.grimoire.onBridgeStatus(setBridgeStatus);
+    return () => {
+      stopState();
+      stopBridgeStatus();
+    };
   }, []);
 
   useEffect(() => {
@@ -109,16 +118,18 @@ export default function App() {
   }, [observedItems, itemFilter, searchQuery]);
 
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
-  const isConnected = snapshot?.game.detected === true && !isDemo;
+  const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
   const connectionState = isDemo ? "demo" : isConnected ? "connected" : "waiting";
   const connectionLabel = isDemo ? "DEMO SIGNAL" : isConnected ? "THE BAZAAR · CONNECTED" : "WAITING FOR THE BAZAAR";
   const connectionDescription = isDemo
     ? "Preview data is active. Live game data will replace it when a verified adapter is available."
-    : isConnected
-      ? "The Bazaar has been detected. GRIMOIRE is receiving game snapshots."
-      : snapshot
-        ? "A snapshot arrived, but it does not currently report The Bazaar as detected."
-        : "Launch The Bazaar. GRIMOIRE will update this ledger when the game bridge sends a verified snapshot.";
+    : bridgeStatus.pluginConnected
+      ? "The GRIMOIRE game plugin is connected. Run details will populate as verified snapshots arrive."
+      : isConnected
+        ? "A game snapshot confirms that The Bazaar is detected."
+        : snapshot
+          ? "A snapshot arrived, but it does not currently report The Bazaar as detected."
+          : "Launch The Bazaar. GRIMOIRE will show connected when its game plugin reaches the local bridge.";
 
   function addJournalNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -267,7 +278,9 @@ export default function App() {
                   <div><span className="panel-kicker">SIGNAL & PROVENANCE</span><h3>Field report</h3></div>
                   <span className={"connection-stamp " + connectionState}>{isConnected ? "LIVE" : isDemo ? "DEMO" : "IDLE"}</span>
                 </div>
+                <div className="report-line"><span>Plugin bridge</span><strong>{bridgeStatus.pluginConnected ? "Connected" : "Waiting"}</strong></div>
                 <div className="report-line"><span>Game detected</span><strong>{snapshot?.game.detected ? (isDemo ? "Demo signal" : "Yes") : "Not yet"}</strong></div>
+                <div className="report-line"><span>Plugin version</span><strong>{bridgeStatus.pluginVersion ?? "—"}</strong></div>
                 <div className="report-line"><span>Adapter</span><strong>{snapshot?.diagnostics.adapter ?? "Waiting"}</strong></div>
                 <div className="report-line"><span>Snapshot sequence</span><strong>{snapshot?.sequence ?? "—"}</strong></div>
                 <div className="report-line"><span>Stash entries</span><strong>{stashItems.length}</strong></div>
@@ -346,8 +359,10 @@ export default function App() {
                 <span className="panel-kicker">GAME BRIDGE</span><h3>Connection details</h3>
                 <div className="setting-detail"><span>Local endpoint</span><strong>127.0.0.1:47631</strong></div>
                 <div className="setting-detail"><span>Current status</span><strong className={"status-text " + connectionState}>{connectionLabel}</strong></div>
-                <div className="setting-detail"><span>Snapshot adapter</span><strong>{snapshot?.diagnostics.adapter ?? "Not connected"}</strong></div>
-                <div className="bridge-notice"><span>ⓘ</span><p>The desktop bridge is ready to receive snapshots. The BepInEx game adapter still needs its verified The Bazaar integration before live game data can appear.</p></div>
+                <div className="setting-detail"><span>Plugin connection</span><strong>{bridgeStatus.pluginConnected ? "Connected" : "Not connected"}</strong></div>
+                <div className="setting-detail"><span>Plugin version</span><strong>{bridgeStatus.pluginVersion ?? "—"}</strong></div>
+                <div className="setting-detail"><span>Last snapshot</span><strong>{bridgeStatus.lastSnapshotAt ? new Date(bridgeStatus.lastSnapshotAt).toLocaleTimeString() : "None received"}</strong></div>
+                <div className="bridge-notice"><span>ⓘ</span><p>The plugin handshake confirms when the game-side plugin is running. The live snapshot adapter still needs its verified The Bazaar integration before run data can appear.</p></div>
               </section>
               <section className="settings-card shortcut-card">
                 <span className="panel-kicker">QUICK ACCESS</span><h3>Overlay shortcut</h3>
