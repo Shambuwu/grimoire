@@ -16,7 +16,10 @@
     "dist": "electron-vite build && electron-builder --publish never",
     "dist:dir": "electron-vite build && electron-builder --dir"
   },
-  "dependencies": { "ws": "^8.18.0", "styled-components": "^5.3.11" },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "styled-components": "^5.3.11"
+  },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.1",
@@ -37,15 +40,33 @@
     "appId": "com.kzstudio.grimoire",
     "productName": "GRIMOIRE",
     "copyright": "© 2026 KZS",
-    "directories": { "output": "release" },
-    "files": ["out/**/*", "package.json"],
-    "win": { "target": ["nsis"], "artifactName": "${productName}-${version}-KZS-Edition-setup.${ext}" },
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "${productName}-${version}-KZS-Edition-setup.${ext}"
+    },
     "nsis": {
-      "oneClick": true, "perMachine": false,
-      "createDesktopShortcut": true, "createStartMenuShortcut": true,
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
       "shortcutName": "GRIMOIRE (KZS Edition)",
       "uninstallDisplayName": "GRIMOIRE (KZS Edition)",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "extraResources": [
+      {
+        "from": "grimoire-plugin/bin/Release/netstandard2.1/Grimoire.Plugin.dll",
+        "to": "game-plugin/Grimoire.Plugin.dll"
+      }
+    ]
   }
 }
