@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { BridgeStatus, GameItem, GameStateSnapshot, Observed } from "../../../shared/game-state";
+import type { BazaarCodexState } from "../../../shared/codex";
+import CodexView from "./CodexView";
 
 type Section = "home" | "codex" | "journal" | "settings";
 type JournalNote = { id: string; text: string; createdAt: string };
 type Preferences = { ambientMotion: boolean; compactCards: boolean };
-type ItemFilter = "all" | "board" | "stash" | "shop";
 
 const DEFAULT_PREFERENCES: Preferences = { ambientMotion: true, compactCards: false };
 
@@ -71,8 +72,7 @@ export default function App() {
     pluginConnected: false, pluginVersion: null, connectedAt: null, lastSnapshotAt: null
   });
   const [activeSection, setActiveSection] = useState<Section>("home");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [itemFilter, setItemFilter] = useState<ItemFilter>("all");
+  const [codexState, setCodexState] = useState<BazaarCodexState>({ data: null, error: null, refreshing: false });
   const [noteDraft, setNoteDraft] = useState("");
   const [journalNotes, setJournalNotes] = useState<JournalNote[]>(readNotes);
   const [preferences, setPreferences] = useState<Preferences>(readPreferences);
@@ -88,6 +88,16 @@ export default function App() {
       stopBridgeStatus();
     };
   }, []);
+
+  useEffect(() => window.grimoire.onCodexUpdate(setCodexState), []);
+
+  useEffect(() => {
+    if (activeSection === "codex") {
+      window.grimoire.getCodex().then(setCodexState).catch((error: unknown) => {
+        setCodexState((current) => ({ ...current, error: error instanceof Error ? error.message : String(error) }));
+      });
+    }
+  }, [activeSection]);
 
   useEffect(() => {
     window.localStorage.setItem("grimoire.journal.v1", JSON.stringify(journalNotes));
@@ -106,17 +116,6 @@ export default function App() {
     ];
   }, [snapshot]);
 
-  const filteredItems = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return observedItems.filter((item) => {
-      const matchesLocation = itemFilter === "all" || item.location === itemFilter;
-      const matchesQuery = !query || [
-        item.name, item.tier ?? "", item.enchantment ?? "", item.definitionId ?? ""
-      ].join(" ").toLowerCase().includes(query);
-      return matchesLocation && matchesQuery;
-    });
-  }, [observedItems, itemFilter, searchQuery]);
-
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
   const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
   const connectionState = isDemo ? "demo" : isConnected ? "connected" : "waiting";
@@ -130,6 +129,12 @@ export default function App() {
         : snapshot
           ? "A snapshot arrived, but it does not currently report The Bazaar as detected."
           : "Launch The Bazaar. GRIMOIRE will show connected when its game plugin reaches the local bridge.";
+
+  function refreshCodex() {
+    window.grimoire.refreshCodex().then(setCodexState).catch((error: unknown) => {
+      setCodexState((current) => ({ ...current, error: error instanceof Error ? error.message : String(error) }));
+    });
+  }
 
   function addJournalNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -255,7 +260,7 @@ export default function App() {
               <article className="ledger-panel board-panel">
                 <div className="panel-heading">
                   <div><span className="panel-kicker">WHAT YOU CARRY</span><h3>Board inventory</h3></div>
-                  <button className="text-action" onClick={() => { setItemFilter("board"); setActiveSection("codex"); }}>OPEN CODEX <span>↗</span></button>
+                  <button className="text-action" onClick={() => setActiveSection("codex")}>OPEN CODEX <span>↗</span></button>
                 </div>
                 {boardItems.length ? boardItems.slice(0, 5).map((item) => (
                   <ItemRow item={item} key={item.instanceId} />
@@ -293,32 +298,7 @@ export default function App() {
         )}
 
         {activeSection === "codex" && (
-          <section className="content-page">
-            <div className="page-heading">
-              <div><span className="section-kicker">THE MERCHANT'S INDEX</span><h1>Codex <em>of sightings.</em></h1><p>A searchable record of items seen in your snapshots. Unknown details stay unknown.</p></div>
-              <div className="codex-count"><strong>{observedItems.length.toString().padStart(2, "0")}</strong><span>RECORDED ITEMS</span></div>
-            </div>
-            <div className="codex-toolbar">
-              <label className="search-box"><span>⌕</span><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search name, tier, enchantment…" /></label>
-              <div className="filter-tabs" aria-label="Filter by location">
-                {(["all", "board", "stash", "shop"] as ItemFilter[]).map((filter) => (
-                  <button key={filter} className={itemFilter === filter ? "filter-tab selected" : "filter-tab"} onClick={() => setItemFilter(filter)}>{filter === "all" ? "All" : filter[0].toUpperCase() + filter.slice(1)}</button>
-                ))}
-              </div>
-            </div>
-            {filteredItems.length ? (
-              <div className="codex-grid">
-                {filteredItems.map((item) => (
-                  <article className="codex-card" key={item.instanceId}>
-                    <div className="codex-card-top"><span className="codex-glyph">✧</span><span className={"rarity-tag " + (item.tier ? item.tier.toLowerCase() : "unknown")}>{item.tier ?? "TIER UNKNOWN"}</span></div>
-                    <h3>{item.name}</h3>
-                    <p>{item.enchantment ?? "No enchantment observed"}</p>
-                    <div className="codex-card-meta"><span>{item.location.toUpperCase()}</span><span>{item.size ? item.size + " SPACE" : "SIZE UNKNOWN"}</span></div>
-                  </article>
-                ))}
-              </div>
-            ) : <EmptyState title="No entries in this part of the codex" >Connect a game snapshot with observed items, or change the search and location filters.</EmptyState>}
-          </section>
+          <CodexView state={codexState} onRefresh={refreshCodex} />
         )}
 
         {activeSection === "journal" && (
