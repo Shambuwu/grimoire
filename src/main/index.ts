@@ -6,6 +6,8 @@ import { CodexService } from "./codex";
 import { GameProcessMonitor } from "./game-process";
 import { MatchHistoryService } from "./match-history";
 import { BazaarRecommendationService } from "./recommendations";
+import { installLogCapture, getLogHistory, subscribeToLogs } from "./log-bus";
+import type { GrimoireDiagnosticsReport, OverlayRuntimeDiagnostics } from "../shared/diagnostics";
 
 let dashboard: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
@@ -14,6 +16,92 @@ const gameProcessMonitor = new GameProcessMonitor();
 let matchHistory: MatchHistoryService | null = null;
 let recommendations: BazaarRecommendationService | null = null;
 let codex: CodexService | null = null;
+let overlayShortcut: string | null = null;
+let overlayShortcutRegistered = false;
+
+const OVERLAY_SHORTCUTS = [
+  "Control+Shift+G",
+  "Alt+Shift+G",
+  "Control+Alt+G"
+];
+
+function getOverlayDiagnostics(): OverlayRuntimeDiagnostics {
+  const bounds = overlay && !overlay.isDestroyed() ? overlay.getBounds() : null;
+  return {
+    created: !!overlay && !overlay.isDestroyed(),
+    visible: !!overlay && !overlay.isDestroyed() && overlay.isVisible(),
+    shortcut: overlayShortcut,
+    shortcutRegistered: overlayShortcutRegistered,
+    bounds,
+    alwaysOnTop: !!overlay && !overlay.isDestroyed() && overlay.isAlwaysOnTop()
+  };
+}
+
+function showOverlay(): void {
+  if (!overlay || overlay.isDestroyed()) return;
+  overlay.setIgnoreMouseEvents(true, { forward: true });
+  overlay.setAlwaysOnTop(true, "screen-saver");
+  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlay.showInactive();
+}
+
+function hideOverlay(): void {
+  if (!overlay || overlay.isDestroyed()) return;
+  overlay.setIgnoreMouseEvents(true, { forward: true });
+  overlay.hide();
+}
+
+function toggleOverlay(): void {
+  if (overlay?.isVisible()) hideOverlay();
+  else showOverlay();
+}
+
+function diagnosticReport(): GrimoireDiagnosticsReport {
+  return {
+    app: {
+      name: "GRIMOIRE",
+      version: app.getVersion(),
+      generatedAt: new Date().toISOString(),
+      platform: process.platform,
+      architecture: process.arch
+    },
+    overlay: getOverlayDiagnostics(),
+    gameProcess: gameProcessMonitor.getStatus(),
+    bridge: bridge.getStatus(),
+    matchRecorder: matchHistory?.getDiagnostics() ?? {
+      logAvailable: false,
+      lastCheckedAt: null,
+      error: "Match recorder is not ready.",
+      linesSeen: 0,
+      startMarkersSeen: 0,
+      endMarkersSeen: 0,
+      heroMarkersSeen: 0,
+      boardSnapshotsSeen: 0,
+      lastStartMarkerAt: null,
+      lastEndMarkerAt: null,
+      unterminatedEndMarkerPending: false,
+      currentMatchId: null,
+      currentMatchStatus: null,
+      currentHero: null,
+      currentBoardItems: 0
+    },
+    recentLogs: getLogHistory(250)
+  };
+}
+
+function registerOverlayShortcut(): void {
+  for (const accelerator of OVERLAY_SHORTCUTS) {
+    if (globalShortcut.register(accelerator, toggleOverlay)) {
+      overlayShortcut = accelerator;
+      overlayShortcutRegistered = true;
+      console.info(`[overlay] global shortcut registered: ${accelerator}`);
+      return;
+    }
+  }
+  overlayShortcut = null;
+  overlayShortcutRegistered = false;
+  console.warn("[overlay] no global shortcut could be registered; use Settings to show or hide the overlay");
+}
 
 function createWindows() {
   const preload = join(__dirname, "../preload/index.cjs");
@@ -22,29 +110,42 @@ function createWindows() {
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   const workArea = screen.getPrimaryDisplay().workArea;
-  const overlayWidth = Math.min(1080, Math.max(860, workArea.width - 32));
-  const overlayHeight = Math.min(760, Math.max(560, workArea.height - 48));
+  // Use the entire work area so the left run view and right advisor dock anchor
+  // to the edges of the game display rather than to a floating partial window.
   overlay = new BrowserWindow({
-    width: overlayWidth,
-    height: overlayHeight,
-    x: workArea.x + workArea.width - overlayWidth - 16,
-    y: workArea.y + 24,
-    minWidth: 860,
-    minHeight: 560,
+    x: workArea.x,
+    y: workArea.y,
+    width: workArea.width,
+    height: workArea.height,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
     hasShadow: false,
-    resizable: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    focusable: false,
+    skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
     autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  // The companion must not steal clicks from The Bazaar. The renderer opts in
-  // only while the pointer is over the interactive intelligence panel.
+  // Mirror Reliquary's overlay behavior: above fullscreen applications, visible
+  // on every workspace, shown without stealing keyboard focus, and click-through.
+  overlay.setAlwaysOnTop(true, "screen-saver");
+  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlay.setIgnoreMouseEvents(true, { forward: true });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
+  overlay.webContents.once("did-finish-load", () => {
+    showOverlay();
+    console.info("[overlay] renderer loaded and overlay shown");
+  });
+  overlay.webContents.on("did-fail-load", (_event, code, description) => {
+    console.error("[overlay] renderer failed to load", { code, description });
+  });
+
   if (devUrl) {
     void dashboard.loadURL(devUrl);
     void overlay.loadURL(`${devUrl}#/overlay`);
@@ -55,6 +156,11 @@ function createWindows() {
 }
 
 app.whenReady().then(() => {
+  installLogCapture();
+  subscribeToLogs((line) => {
+    dashboard?.webContents.send("grimoire:log", line);
+  });
+  console.info("[grimoire] main process ready", { version: app.getVersion(), platform: process.platform });
   Menu.setApplicationMenu(null);
   createWindows();
   bridge.start();
@@ -77,6 +183,18 @@ app.whenReady().then(() => {
   ipcMain.handle("grimoire:refresh-match-history", () => matchHistory?.refresh() ?? Promise.resolve({
     matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: "Match history is not ready."
   }));
+  ipcMain.handle("grimoire:finish-current-match", () => matchHistory?.finishCurrentMatch() ?? Promise.resolve(null));
+  ipcMain.handle("grimoire:get-diagnostics", () => diagnosticReport());
+  ipcMain.handle("grimoire:get-logs", () => getLogHistory(250));
+  ipcMain.handle("grimoire:get-overlay-status", () => getOverlayDiagnostics());
+  ipcMain.handle("grimoire:show-overlay", () => {
+    showOverlay();
+    return getOverlayDiagnostics();
+  });
+  ipcMain.handle("grimoire:hide-overlay", () => {
+    hideOverlay();
+    return getOverlayDiagnostics();
+  });
   ipcMain.on("grimoire:set-overlay-interactive", (event, interactive: unknown) => {
     if (event.sender !== overlay?.webContents) return;
     overlay?.setIgnoreMouseEvents(interactive !== true, { forward: true });
@@ -131,12 +249,15 @@ app.whenReady().then(() => {
     }, 1000);
   }
 
-  globalShortcut.register("Control+Shift+G", () => {
-    overlay?.setIgnoreMouseEvents(true, { forward: true });
-    if (overlay?.isVisible()) overlay.hide(); else overlay?.show();
-  });
+  registerOverlayShortcut();
+  console.info("[overlay] window initialization complete", getOverlayDiagnostics());
 });
 
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindows(); });
-app.on("will-quit", () => { globalShortcut.unregisterAll(); matchHistory?.stop(); gameProcessMonitor.stop(); bridge.stop(); });
+app.on("will-quit", () => {
+  globalShortcut.unregisterAll();
+  matchHistory?.stop();
+  gameProcessMonitor.stop();
+  bridge.stop();
+});
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
