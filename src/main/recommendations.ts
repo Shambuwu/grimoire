@@ -352,10 +352,17 @@ function deriveSynergies(
   return rankEvidence([...byCard.values()]);
 }
 
-function emptyState(hero: string | null, boardCardIds: string[], loading: boolean, error: string | null): BazaarRecommendationState {
+function emptyState(
+  hero: string | null,
+  boardCardIds: string[],
+  stashCardIds: string[],
+  loading: boolean,
+  error: string | null
+): BazaarRecommendationState {
   return {
     hero,
     boardCardIds,
+    stashCardIds,
     synergies: [],
     topCards: [],
     corpusGeneratedAt: null,
@@ -422,6 +429,7 @@ export class BazaarRecommendationService {
       return emptyState(
         query.hero,
         query.boardCardIds,
+        query.stashCardIds,
         this.loading,
         this.lastError ?? "The public ten-win build feed is not available yet."
       );
@@ -432,6 +440,7 @@ export class BazaarRecommendationService {
     return {
       hero: query.hero,
       boardCardIds: query.boardCardIds,
+      stashCardIds: query.stashCardIds,
       synergies: deriveSynergies(heroBuilds, query.boardCardIds, query.stashCardIds, ownedIds),
       topCards: deriveTopCards(heroBuilds, ownedIds),
       corpusGeneratedAt: this.corpus.generatedAt,
