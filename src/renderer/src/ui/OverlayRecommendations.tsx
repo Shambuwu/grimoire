@@ -34,6 +34,10 @@ function numberText(value: number): string {
   return value.toLocaleString();
 }
 
+function rateText(basisPoints: number | null): string {
+  return basisPoints === null ? "—" : (basisPoints / 100).toFixed(1) + "%";
+}
+
 function cardName(cardId: string, catalog: BazaarCodexSnapshot | null): string {
   const card = catalog?.cards.find((entry) => entry.id.toLowerCase() === cardId.toLowerCase());
   return card?.name ?? "Uncatalogued item";
@@ -82,8 +86,8 @@ function RecommendationRow({
         <strong>{cardName(item.cardId, catalog)}</strong>
         <small>
           {section === "synergy"
-            ? `WITH YOUR BUILD · ${numberText(item.supportingTenWinRuns)} 10-WIN RUNS`
-            : `${numberText(item.supportingTenWinRuns)} 10-WIN RUNS · ${numberText(item.supportingBuilds)} BUILDS`}
+            ? `WITH YOUR BUILD · ${rateText(item.tenWinRateBps)} TEN-WIN RATE`
+            : `${rateText(item.tenWinRateBps)} TEN-WIN RATE · ${numberText(item.supportingTenWinRuns)} RUNS`}
         </small>
       </span>
       <span className={"advisor-score " + (section === "synergy" ? "synergy" : "top")}>
@@ -119,7 +123,7 @@ function ContributionRow({
       </span>
       <span className="advisor-contribution-copy">
         <strong>{cardName(contribution.cardId, catalog)}</strong>
-        <small>{numberText(contribution.supportingBuilds)} shared builds</small>
+        <small>{numberText(contribution.supportingBuilds)} builds · {rateText(contribution.tenWinRateBps)} ten-win rate</small>
       </span>
       <b>{numberText(contribution.supportingTenWinRuns)}</b>
     </button>
@@ -170,6 +174,7 @@ function DetailCard({
         <p className="advisor-card-description muted">Card text is not available in the local catalogue.</p>
       )}
       <div className="advisor-evidence-grid">
+        <div><small>TEN-WIN RATE</small><strong>{rateText(item.tenWinRateBps)}</strong></div>
         <div><small>10-WIN RUNS</small><strong>{numberText(item.supportingTenWinRuns)}</strong></div>
         <div><small>BUILD SAMPLES</small><strong>{numberText(item.supportingBuilds)}</strong></div>
       </div>
@@ -197,7 +202,7 @@ function DetailCard({
                 </div>
                 <div>
                   <strong>{sourceCard?.name ?? "Uncatalogued item"}</strong>
-                  <small>{numberText(source.supportingBuilds)} builds · {numberText(source.supportingTenWinRuns)} ten-win runs</small>
+                  <small>{numberText(source.supportingBuilds)} builds · {rateText(source.tenWinRateBps)} ten-win rate</small>
                 </div>
               </div>
               {sourceCard?.description.length ? (
@@ -440,6 +445,7 @@ export default function OverlayRecommendations({
               <span>{state.stale ? "CACHED DATA" : "LATEST CORPUS"}</span>
               <span>{shortDate(state.windowStart)} – {shortDate(state.windowEnd)}</span>
               <small>{state.corpusBuildCount ? numberText(state.corpusBuildCount) + " hero builds in the feed" : "No build rows available"}</small>
+              <small>Synergies rank cards found with your observed build. Scores are relative evidence, not win probabilities.</small>
             </div>
           </div>
         ) : null}
