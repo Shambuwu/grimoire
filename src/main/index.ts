@@ -1,16 +1,18 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen } from "electron";
 import { join } from "node:path";
 import { LocalGameBridge } from "./bridge";
 import { createDemoSnapshot } from "../shared/demo-state";
 import { CodexService } from "./codex";
 import { GameProcessMonitor } from "./game-process";
 import { MatchHistoryService } from "./match-history";
+import { BazaarRecommendationService } from "./recommendations";
 
 let dashboard: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
 const bridge = new LocalGameBridge();
 const gameProcessMonitor = new GameProcessMonitor();
 let matchHistory: MatchHistoryService | null = null;
+let recommendations: BazaarRecommendationService | null = null;
 let codex: CodexService | null = null;
 
 function createWindows() {
@@ -19,9 +21,24 @@ function createWindows() {
     width: 1180, height: 780, minWidth: 900, minHeight: 620, title: "GRIMOIRE", autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const overlayWidth = Math.min(1080, Math.max(860, workArea.width - 32));
+  const overlayHeight = Math.min(760, Math.max(560, workArea.height - 48));
   overlay = new BrowserWindow({
-    width: 420, height: 300, x: 40, y: 80, frame: false, transparent: true,
-    resizable: true, alwaysOnTop: true, show: false, autoHideMenuBar: true,
+    width: overlayWidth,
+    height: overlayHeight,
+    x: workArea.x + workArea.width - overlayWidth - 16,
+    y: workArea.y + 24,
+    minWidth: 860,
+    minHeight: 560,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: true,
+    alwaysOnTop: true,
+    show: false,
+    autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
@@ -41,6 +58,7 @@ app.whenReady().then(() => {
   gameProcessMonitor.start();
   matchHistory = new MatchHistoryService(app.getPath("userData"));
   matchHistory.start();
+  recommendations = new BazaarRecommendationService(app.getPath("userData"));
   codex = new CodexService(app.getPath("userData"));
   ipcMain.handle("grimoire:get-codex", () => codex?.getState());
   ipcMain.handle("grimoire:refresh-codex", () => codex?.refresh());
@@ -53,6 +71,22 @@ app.whenReady().then(() => {
   ipcMain.handle("grimoire:refresh-match-history", () => matchHistory?.refresh() ?? Promise.resolve({
     matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: "Match history is not ready."
   }));
+  ipcMain.handle("grimoire:get-recommendations", (_event, hero: unknown, board: unknown, stash: unknown) => {
+    const safeHero = typeof hero === "string" ? hero : null;
+    const safeIds = (value: unknown) => Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === "string").slice(0, 40)
+      : [];
+    return recommendations?.getRecommendations(safeHero, safeIds(board), safeIds(stash));
+  });
+  ipcMain.handle("grimoire:refresh-recommendations", async (_event, hero: unknown, board: unknown, stash: unknown) => {
+    const safeHero = typeof hero === "string" ? hero : null;
+    const safeIds = (value: unknown) => Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === "string").slice(0, 40)
+      : [];
+    if (!recommendations) return null;
+    await recommendations.refresh();
+    return recommendations.getRecommendations(safeHero, safeIds(board), safeIds(stash));
+  });
 
   bridge.subscribe(snapshot => {
     dashboard?.webContents.send("grimoire:state", snapshot);
@@ -75,6 +109,7 @@ app.whenReady().then(() => {
 
   matchHistory.subscribe(state => {
     dashboard?.webContents.send("grimoire:match-history", state);
+    overlay?.webContents.send("grimoire:match-history", state);
   });
 
   if (process.env.GRIMOIRE_DEMO === "1") {
