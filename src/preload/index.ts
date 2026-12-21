@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld("grimoire", {
     ipcRenderer.on("grimoire:match-history", listener);
     return () => ipcRenderer.removeListener("grimoire:match-history", listener);
   },
+  setOverlayInteractive: (interactive: boolean): void => ipcRenderer.send("grimoire:set-overlay-interactive", interactive),
   getRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
     ipcRenderer.invoke("grimoire:get-recommendations", hero, boardIds, stashIds),
   refreshRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
