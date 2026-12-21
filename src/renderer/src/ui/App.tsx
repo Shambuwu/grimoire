@@ -222,7 +222,7 @@ export default function App() {
           {([
             ["home", "Home"],
             ["codex", "Codex"],
-            ["history", "History"],
+            ["history", "Journal"],
             ["settings", "Settings"]
           ] as [Section, string][]).map(([section, label]) => (
             <button
