@@ -276,14 +276,14 @@ export default function OverlayRecommendations({
     const start = resizeRef.current;
     if (!start || start.pointerId !== event.pointerId) return;
     const max = Math.max(MIN_HEIGHT, Math.round(window.innerHeight * 0.82));
-    setPanelHeight(Math.max(MIN_HEIGHT, Math.min(max, Math.round(start.height + start.y - event.clientY))));
+    setPanelHeight(Math.max(MIN_HEIGHT, Math.min(max, Math.round(start.height + event.clientY - start.y))));
   }
 
   function finishResize(event: PointerEvent<HTMLButtonElement>) {
     const start = resizeRef.current;
     if (!start || start.pointerId !== event.pointerId) return;
     const max = Math.max(MIN_HEIGHT, Math.round(window.innerHeight * 0.82));
-    const next = Math.max(MIN_HEIGHT, Math.min(max, Math.round(start.height + start.y - event.clientY)));
+    const next = Math.max(MIN_HEIGHT, Math.min(max, Math.round(start.height + event.clientY - start.y)));
     setPanelHeight(next);
     resizeRef.current = null;
     try {
@@ -461,7 +461,7 @@ export default function OverlayRecommendations({
             onPointerMove={moveResize}
             onPointerUp={finishResize}
             onPointerCancel={finishResize}
-            title="Drag up or down to resize this panel"
+            title="Drag down to increase panel height"
             aria-label="Resize recommendation panel"
           >
             <i />
