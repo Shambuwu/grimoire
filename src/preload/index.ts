@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../shared/game-state";
 import type { BazaarCodexState } from "../shared/codex";
 import type { MatchHistoryState } from "../shared/match-history";
+import type { BazaarRecommendationState } from "../shared/recommendations";
 
 contextBridge.exposeInMainWorld("grimoire", {
   getCodex: (): Promise<BazaarCodexState> => ipcRenderer.invoke("grimoire:get-codex"),
@@ -35,5 +36,9 @@ contextBridge.exposeInMainWorld("grimoire", {
     const listener = (_event: Electron.IpcRendererEvent, state: MatchHistoryState) => callback(state);
     ipcRenderer.on("grimoire:match-history", listener);
     return () => ipcRenderer.removeListener("grimoire:match-history", listener);
-  }
+  },
+  getRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
+    ipcRenderer.invoke("grimoire:get-recommendations", hero, boardIds, stashIds),
+  refreshRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
+    ipcRenderer.invoke("grimoire:refresh-recommendations", hero, boardIds, stashIds)
 });
