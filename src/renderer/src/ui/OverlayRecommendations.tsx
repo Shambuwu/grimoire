@@ -374,7 +374,7 @@ export default function OverlayRecommendations({
             <section className="advisor-category">
               <div className="advisor-category-heading">
                 <strong>SYNERGIES THIS RUN</strong>
-                <small>Cards that appear with your current board in successful builds</small>
+                <small>Cards that appear with your current build in successful builds</small>
               </div>
               {synergies.length ? (
                 <div className="advisor-recommendation-list">
@@ -398,9 +398,9 @@ export default function OverlayRecommendations({
               ) : (
                 <div className="advisor-empty">
                   {state.hero
-                    ? state.boardCardIds.length
-                      ? "No overlapping ten-win builds for the currently observed board."
-                      : "Synergies appear when GRIMOIRE observes items on your board."
+                    ? (state.boardCardIds.length || state.stashCardIds.length)
+                      ? "No overlapping ten-win builds for the currently observed build."
+                      : "Synergies appear when GRIMOIRE observes items in your build."
                     : "Waiting for your hero and board data."}
                 </div>
               )}
