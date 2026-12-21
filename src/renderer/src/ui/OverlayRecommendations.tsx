@@ -1,0 +1,437 @@
+import { useMemo, useRef, useState, type PointerEvent } from "react";
+import type { BazaarCodexSnapshot } from "../../../shared/codex";
+import type {
+  BazaarCardContribution,
+  BazaarCardRecommendation,
+  BazaarRecommendationState
+} from "../../../shared/recommendations";
+
+const HEIGHT_KEY = "grimoire.overlay-intelligence.height.v1";
+const MIN_HEIGHT = 270;
+
+function initialHeight(): number {
+  if (typeof window === "undefined") return 500;
+  try {
+    const saved = Number(window.localStorage.getItem(HEIGHT_KEY));
+    if (Number.isFinite(saved) && saved >= MIN_HEIGHT) {
+      return Math.min(Math.round(window.innerHeight * 0.82), Math.round(saved));
+    }
+  } catch {
+    // The panel remains resizable for this session when storage is disabled.
+  }
+  return Math.min(540, Math.max(360, Math.round(window.innerHeight * 0.62)));
+}
+
+function shortDate(value: string | null): string {
+  if (!value) return "NO DATA WINDOW";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "UNKNOWN WINDOW"
+    : date.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }).toUpperCase();
+}
+
+function numberText(value: number): string {
+  return value.toLocaleString();
+}
+
+function cardName(cardId: string, catalog: BazaarCodexSnapshot | null): string {
+  const card = catalog?.cards.find((entry) => entry.id.toLowerCase() === cardId.toLowerCase());
+  return card?.name ?? "Uncatalogued item";
+}
+
+function cardImage(cardId: string, catalog: BazaarCodexSnapshot | null): string | null {
+  return catalog?.cards.find((entry) => entry.id.toLowerCase() === cardId.toLowerCase())?.imageUrl ?? null;
+}
+
+function cardDescription(cardId: string, catalog: BazaarCodexSnapshot | null): string[] {
+  return catalog?.cards.find((entry) => entry.id.toLowerCase() === cardId.toLowerCase())?.description ?? [];
+}
+
+function RecommendationRow({
+  item,
+  index,
+  section,
+  catalog,
+  active,
+  onHover,
+  register
+}: {
+  item: BazaarCardRecommendation;
+  index: number;
+  section: "synergy" | "top";
+  catalog: BazaarCodexSnapshot | null;
+  active: boolean;
+  onHover: () => void;
+  register: (node: HTMLButtonElement | null) => void;
+}) {
+  const image = cardImage(item.cardId, catalog);
+  return (
+    <button
+      ref={register}
+      type="button"
+      className={"advisor-recommendation-row" + (active ? " active" : "")}
+      onMouseEnter={onHover}
+      onFocus={onHover}
+      title={cardName(item.cardId, catalog)}
+    >
+      <span className="advisor-rank">{String(index + 1).padStart(2, "0")}</span>
+      <span className="advisor-row-art">
+        {image ? <img src={image} alt="" loading="lazy" decoding="async" /> : <i>✧</i>}
+      </span>
+      <span className="advisor-row-copy">
+        <strong>{cardName(item.cardId, catalog)}</strong>
+        <small>
+          {section === "synergy"
+            ? `WITH YOUR BOARD · ${numberText(item.supportingTenWinRuns)} 10-WIN RUNS`
+            : `${numberText(item.supportingTenWinRuns)} 10-WIN RUNS · ${numberText(item.supportingBuilds)} BUILDS`}
+        </small>
+      </span>
+      <span className={"advisor-score " + (section === "synergy" ? "synergy" : "top")}>
+        <b>{item.score}</b>
+        <small>{section === "synergy" ? "FIT" : "SUPPORT"}</small>
+      </span>
+    </button>
+  );
+}
+
+function ContributionRow({
+  contribution,
+  catalog,
+  active,
+  onHover
+}: {
+  contribution: BazaarCardContribution;
+  catalog: BazaarCodexSnapshot | null;
+  active: boolean;
+  onHover: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={"advisor-contribution-row" + (active ? " active" : "")}
+      onMouseEnter={onHover}
+      onFocus={onHover}
+    >
+      <span className="advisor-contribution-art">
+        {cardImage(contribution.cardId, catalog)
+          ? <img src={cardImage(contribution.cardId, catalog) ?? undefined} alt="" />
+          : <i>✧</i>}
+      </span>
+      <span className="advisor-contribution-copy">
+        <strong>{cardName(contribution.cardId, catalog)}</strong>
+        <small>{numberText(contribution.supportingBuilds)} shared builds</small>
+      </span>
+      <b>{numberText(contribution.supportingTenWinRuns)}</b>
+    </button>
+  );
+}
+
+function DetailCard({
+  item,
+  section,
+  catalog,
+  activeContribution,
+  onContributionHover
+}: {
+  item: BazaarCardRecommendation;
+  section: "synergy" | "top";
+  catalog: BazaarCodexSnapshot | null;
+  activeContribution: string | null;
+  onContributionHover: (cardId: string) => void;
+}) {
+  const image = cardImage(item.cardId, catalog);
+  const description = cardDescription(item.cardId, catalog);
+  const card = catalog?.cards.find((entry) => entry.id.toLowerCase() === item.cardId.toLowerCase());
+
+  return (
+    <section className="advisor-detail-card">
+      <div className="advisor-detail-heading">
+        <span className="section-kicker">{section === "synergy" ? "BUILD SYNERGY" : "TOP CARD"}</span>
+        <span className={"advisor-detail-score " + section}>{item.score} <small>{section === "synergy" ? "FIT" : "SUPPORT"}</small></span>
+      </div>
+      <div className="advisor-detail-art">
+        {image ? <img src={image} alt={cardName(item.cardId, catalog)} /> : <span>✧</span>}
+      </div>
+      <h3>{cardName(item.cardId, catalog)}</h3>
+      <div className="advisor-detail-meta">
+        {card?.startingTier ? <span>{card.startingTier.toUpperCase()}</span> : null}
+        {card?.size ? <span>{card.size.toUpperCase()}</span> : null}
+        {card?.heroes.length ? <span>{card.heroes.join(" · ").toUpperCase()}</span> : null}
+      </div>
+      {description.length > 0 ? (
+        <p className="advisor-card-description">{description.slice(0, 3).join(" ")}</p>
+      ) : (
+        <p className="advisor-card-description muted">Card text is not available in the local catalogue.</p>
+      )}
+      <div className="advisor-evidence-grid">
+        <div><small>10-WIN RUNS</small><strong>{numberText(item.supportingTenWinRuns)}</strong></div>
+        <div><small>BUILD SAMPLES</small><strong>{numberText(item.supportingBuilds)}</strong></div>
+      </div>
+      {section === "synergy" ? (
+        <div className="advisor-contributions">
+          <div className="advisor-contributions-heading">
+            <strong>FOUND WITH YOUR BOARD</strong>
+            <small>Shared successful builds</small>
+          </div>
+          {item.contributions.length ? item.contributions.map((contribution) => (
+            <ContributionRow
+              key={contribution.cardId}
+              contribution={contribution}
+              catalog={catalog}
+              active={activeContribution === contribution.cardId}
+              onHover={() => onContributionHover(contribution.cardId)}
+            />
+          )) : <p className="advisor-card-description muted">No individual board-item overlap was returned for this recommendation.</p>}
+        </div>
+      ) : (
+        <p className="advisor-detail-explainer">
+          This item appears frequently in the latest successful ten-win builds for this hero. Its support score is relative to the other cards in this list, not a prediction that taking it will win.
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function OverlayRecommendations({
+  state,
+  catalog,
+  onRefresh
+}: {
+  state: BazaarRecommendationState;
+  catalog: BazaarCodexSnapshot | null;
+  onRefresh: () => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [active, setActive] = useState<{ id: string; section: "synergy" | "top" } | null>(null);
+  const [activeContribution, setActiveContribution] = useState<string | null>(null);
+  const [panelHeight, setPanelHeight] = useState(initialHeight);
+  const [detailOffset, setDetailOffset] = useState(0);
+  const panelRef = useRef<HTMLElement>(null);
+  const resizeRef = useRef<{ y: number; height: number; pointerId: number } | null>(null);
+  const rowRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  const synergies = useMemo(() => state.synergies.filter((item) =>
+    !!item && typeof item.cardId === "string" && Number.isFinite(item.score)
+  ), [state.synergies]);
+  const topCards = useMemo(() => state.topCards.filter((item) =>
+    !!item && typeof item.cardId === "string" && Number.isFinite(item.score)
+  ), [state.topCards]);
+
+  const activeSection = active?.section ?? null;
+  const activeItem = active
+    ? (active.section === "synergy" ? synergies : topCards).find((item) => item.cardId === active.id) ?? null
+    : null;
+  const layoutKey = [
+    ...synergies.map((item) => `s:${item.cardId}:${item.score}`),
+    ...topCards.map((item) => `t:${item.cardId}:${item.score}`)
+  ].join("|");
+
+  function setHovered(id: string, section: "synergy" | "top") {
+    setActive({ id, section });
+    setActiveContribution(null);
+    const row = rowRefs.current.get(section + ":" + id);
+    const panel = panelRef.current;
+    if (!row || !panel) return;
+    const rowRect = row.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    setDetailOffset(Math.max(0, Math.min(
+      rowRect.top - panelRect.top - 8,
+      Math.max(0, panel.clientHeight - 250)
+    )));
+  }
+
+  function startResize(event: PointerEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    resizeRef.current = { y: event.clientY, height: panelHeight, pointerId: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveResize(event: PointerEvent<HTMLButtonElement>) {
+    const start = resizeRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    const max = Math.max(MIN_HEIGHT, Math.round(window.innerHeight * 0.82));
+    setPanelHeight(Math.max(MIN_HEIGHT, Math.min(max, Math.round(start.height + start.y - event.clientY))));
+  }
+
+  function finishResize(event: PointerEvent<HTMLButtonElement>) {
+    const start = resizeRef.current;
+    if (!start || start.pointerId !== event.pointerId) return;
+    const max = Math.max(MIN_HEIGHT, Math.round(window.innerHeight * 0.82));
+    const next = Math.max(MIN_HEIGHT, Math.min(max, Math.round(start.height + start.y - event.clientY)));
+    setPanelHeight(next);
+    resizeRef.current = null;
+    try {
+      window.localStorage.setItem(HEIGHT_KEY, String(next));
+    } catch {
+      // The visible resize still applies for this session.
+    }
+  }
+
+  if (!state.loading && !state.error && !state.hero && !synergies.length && !topCards.length) {
+    return (
+      <aside className="overlay-advisor-panel waiting">
+        <div className="overlay-advisor-header">
+          <div><span className="section-kicker">RUN INTELLIGENCE</span><strong>Cards to look for</strong></div>
+        </div>
+        <div className="advisor-waiting">
+          <span>◈</span>
+          <strong>Waiting for hero detection</strong>
+          <p>Start a run with GRIMOIRE open. The Bazaar log supplies the hero and current board; BazaarPlusPlus supplies the build evidence.</p>
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <div
+      className="overlay-advisor-stage"
+      onMouseLeave={() => {
+        setActive(null);
+        setActiveContribution(null);
+      }}
+    >
+      {activeItem && activeSection ? (
+        <div className="overlay-advisor-detail-wrap" style={{ marginTop: detailOffset }}>
+          <DetailCard
+            item={activeItem}
+            section={activeSection}
+            catalog={catalog}
+            activeContribution={activeContribution}
+            onContributionHover={setActiveContribution}
+          />
+        </div>
+      ) : null}
+
+      <aside
+        ref={panelRef}
+        className={"overlay-advisor-panel" + (collapsed ? " collapsed" : "")}
+        style={{ height: collapsed ? undefined : panelHeight }}
+        onMouseEnter={() => undefined}
+      >
+        <header className="overlay-advisor-header">
+          <div className="overlay-advisor-heading">
+            <span className="section-kicker">RUN INTELLIGENCE</span>
+            <strong>Cards to look for</strong>
+            <small>{state.hero ? state.hero.toUpperCase() : "WAITING FOR HERO"}</small>
+          </div>
+          <div className="overlay-advisor-header-actions">
+            <span className="overlay-advisor-count">{state.loading ? "…" : synergies.length + topCards.length}</span>
+            <button type="button" className="advisor-icon-button" onClick={onRefresh} title="Refresh build data" aria-label="Refresh build data">↻</button>
+            <button
+              type="button"
+              className="advisor-icon-button"
+              onClick={() => {
+                setCollapsed((value) => !value);
+                setActive(null);
+                setActiveContribution(null);
+              }}
+              title={collapsed ? "Expand recommendations" : "Collapse recommendations"}
+              aria-label={collapsed ? "Expand recommendations" : "Collapse recommendations"}
+            >
+              {collapsed ? "⌃" : "⌄"}
+            </button>
+          </div>
+        </header>
+
+        {!collapsed ? (
+          <div className="overlay-advisor-body">
+            {state.error ? (
+              <div className="advisor-feed-warning">
+                <strong>BUILD DATA UNAVAILABLE</strong>
+                <span>{state.error}</span>
+              </div>
+            ) : null}
+            {state.loading && !state.corpusGeneratedAt ? (
+              <div className="advisor-empty">Loading Bazaar build data…</div>
+            ) : null}
+            <section className="advisor-category">
+              <div className="advisor-category-heading">
+                <strong>SYNERGIES THIS RUN</strong>
+                <small>Cards that appear with your current board in successful builds</small>
+              </div>
+              {synergies.length ? (
+                <div className="advisor-recommendation-list">
+                  {synergies.map((item, index) => (
+                    <RecommendationRow
+                      key={item.cardId}
+                      item={item}
+                      index={index}
+                      section="synergy"
+                      catalog={catalog}
+                      active={active?.id === item.cardId && active.section === "synergy"}
+                      register={(node) => {
+                        const key = "synergy:" + item.cardId;
+                        if (node) rowRefs.current.set(key, node);
+                        else rowRefs.current.delete(key);
+                      }}
+                      onHover={() => setHovered(item.cardId, "synergy")}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="advisor-empty">
+                  {state.hero
+                    ? state.boardCardIds.length
+                      ? "No overlapping ten-win builds for the currently observed board."
+                      : "Synergies appear when GRIMOIRE observes items on your board."
+                    : "Waiting for your hero and board data."}
+                </div>
+              )}
+            </section>
+
+            <section className="advisor-category">
+              <div className="advisor-category-heading">
+                <strong>TOP CARDS</strong>
+                <small>Most represented in ten-win builds for this hero</small>
+              </div>
+              {topCards.length ? (
+                <div className="advisor-recommendation-list">
+                  {topCards.map((item, index) => (
+                    <RecommendationRow
+                      key={item.cardId}
+                      item={item}
+                      index={index}
+                      section="top"
+                      catalog={catalog}
+                      active={active?.id === item.cardId && active.section === "top"}
+                      register={(node) => {
+                        const key = "top:" + item.cardId;
+                        if (node) rowRefs.current.set(key, node);
+                        else rowRefs.current.delete(key);
+                      }}
+                      onHover={() => setHovered(item.cardId, "top")}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="advisor-empty">
+                  {state.hero ? "No top-card data is published for this hero in the current sample." : "Hero-specific top cards will appear after the hero is detected."}
+                </div>
+              )}
+            </section>
+            <div className="advisor-feed-footer">
+              <span>{state.stale ? "CACHED DATA" : "LIVE CORPUS"}</span>
+              <span>{shortDate(state.windowStart)} – {shortDate(state.windowEnd)}</span>
+              <small>{state.corpusBuildCount ? numberText(state.corpusBuildCount) + " hero builds in the feed" : "No build rows available"}</small>
+            </div>
+          </div>
+        ) : null}
+
+        {!collapsed ? (
+          <button
+            type="button"
+            className="advisor-resize-handle"
+            onPointerDown={startResize}
+            onPointerMove={moveResize}
+            onPointerUp={finishResize}
+            onPointerCancel={finishResize}
+            title="Drag up or down to resize this panel"
+            aria-label="Resize recommendation panel"
+          >
+            <i />
+          </button>
+        ) : null}
+      </aside>
+    </div>
+  );
+}
