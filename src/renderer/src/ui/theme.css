@@ -1326,7 +1326,7 @@ body:has(.overlay-shell-expanded),
   font: 7px var(--mono); letter-spacing: .1em;
 }
 .diagnostics-state.loading { color: #d7b76f; border-color: rgba(215,173,92,.24); }
-.diagnostics-status-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; margin-bottom: 13px; }
+.diagnostics-status-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 7px; margin-bottom: 13px; }
 .diagnostics-status-grid > div {
   min-width: 0; display: grid; gap: 5px; padding: 9px;
   border: 1px solid rgba(132,178,163,.15); border-radius: 4px; background: rgba(3,18,23,.32);
