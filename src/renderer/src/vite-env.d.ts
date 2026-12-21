@@ -18,6 +18,7 @@ declare global {
       getMatchHistory(): Promise<MatchHistoryState>;
       refreshMatchHistory(): Promise<MatchHistoryState>;
       onMatchHistoryUpdate(callback: (state: MatchHistoryState) => void): () => void;
+      setOverlayInteractive(interactive: boolean): void;
       getRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
       refreshRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
     };
