@@ -1418,8 +1418,14 @@ body.grimoire-overlay-mode #root {
   background: transparent !important;
   pointer-events: none;
 }
-.grimoire-overlay-root > .overlay-advisor-stage,
-.grimoire-overlay-root > .overlay-advisor-panel {
+/* Keep the transparent overlay click-through everywhere except the HUD
+   and its hover detail. The stage itself must not intercept game input. */
+.grimoire-overlay-root > .overlay-advisor-stage {
+  pointer-events: none;
+}
+.grimoire-overlay-root > .overlay-advisor-panel,
+.grimoire-overlay-root .overlay-advisor-panel,
+.grimoire-overlay-root .overlay-advisor-detail-wrap {
   pointer-events: auto;
 }
 .grimoire-overlay-root > .overlay-advisor-panel {
