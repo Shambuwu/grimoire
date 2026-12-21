@@ -62,6 +62,9 @@ app.whenReady().then(() => {
   matchHistory = new MatchHistoryService(app.getPath("userData"));
   matchHistory.start();
   recommendations = new BazaarRecommendationService(app.getPath("userData"));
+  recommendations.subscribe(state => {
+    overlay?.webContents.send("grimoire:recommendations-update", state);
+  });
   codex = new CodexService(app.getPath("userData"));
   ipcMain.handle("grimoire:get-codex", () => codex?.getState());
   ipcMain.handle("grimoire:refresh-codex", () => codex?.refresh());
