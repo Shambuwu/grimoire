@@ -62,7 +62,7 @@ function RecommendationRow({
 }: {
   item: BazaarCardRecommendation;
   index: number;
-  section: "synergy" | "top" | "shop" | "shop";
+  section: "synergy" | "top" | "shop";
   catalog: BazaarCodexSnapshot | null;
   active: boolean;
   onHover: () => void;
@@ -140,7 +140,7 @@ function DetailCard({
   onContributionHover
 }: {
   item: BazaarCardRecommendation;
-  section: "synergy" | "top" | "shop" | "shop";
+  section: "synergy" | "top" | "shop";
   catalog: BazaarCodexSnapshot | null;
   activeContribution: string | null;
   onContributionHover: (cardId: string) => void;
@@ -234,7 +234,7 @@ export default function OverlayRecommendations({
   onRefresh: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [active, setActive] = useState<{ id: string; section: "synergy" | "top" | "shop" | "shop" } | null>(null);
+  const [active, setActive] = useState<{ id: string; section: "synergy" | "top" | "shop" } | null>(null);
   const [activeContribution, setActiveContribution] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState(initialHeight);
   const [detailOffset, setDetailOffset] = useState(0);
@@ -261,7 +261,7 @@ export default function OverlayRecommendations({
     : null;
 
 
-  function setHovered(id: string, section: "synergy" | "top" | "shop" | "shop") {
+  function setHovered(id: string, section: "synergy" | "top" | "shop") {
     setActive({ id, section });
     setActiveContribution(null);
     const row = rowRefs.current.get(section + ":" + id);
