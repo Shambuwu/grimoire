@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import type { BridgeStatus, GameItem, GameProcessStatus, GameStateSnapshot, Observed } from "../../../shared/game-state";
 import type { BazaarCodexState } from "../../../shared/codex";
 import type { MatchHistoryState } from "../../../shared/match-history";
+import type { BazaarRecommendationState } from "../../../shared/recommendations";
 import CodexView from "./CodexView";
 import HistoryView from "./HistoryView";
+import OverlayRecommendations from "./OverlayRecommendations";
 
 type Section = "home" | "codex" | "history" | "settings";
 type Preferences = { ambientMotion: boolean; compactCards: boolean };
@@ -106,6 +108,12 @@ export default function App() {
   const [matchHistoryState, setMatchHistoryState] = useState<MatchHistoryState>({
     matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: null
   });
+  const [recommendationState, setRecommendationState] = useState<BazaarRecommendationState>({
+    hero: null, boardCardIds: [], synergies: [], topCards: [],
+    corpusGeneratedAt: null, windowStart: null, windowEnd: null,
+    corpusBuildCount: 0, stale: false, loading: false, error: null,
+    source: "BazaarPlusPlus ten-win build corpus"
+  });
   const [preferences, setPreferences] = useState<Preferences>(readPreferences);
   const overlay = window.location.hash === "#/overlay";
 
@@ -136,16 +144,63 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeSection === "codex") {
+    if (activeSection === "codex" || overlay) {
       window.grimoire.getCodex().then(setCodexState).catch((error: unknown) => {
         setCodexState((current) => ({ ...current, error: error instanceof Error ? error.message : String(error) }));
       });
     }
-  }, [activeSection]);
+  }, [activeSection, overlay]);
 
   useEffect(() => {
     window.localStorage.setItem("grimoire.preferences.v1", JSON.stringify(preferences));
   }, [preferences]);
+
+  const currentMatch = matchHistoryState.currentMatch;
+  const observedRunBoard = currentMatch?.lastObservedBoard ?? [];
+  const snapshotBoard = snapshot?.items.board.availability === "available"
+    ? snapshot.items.board.value ?? []
+    : [];
+  const snapshotStash = snapshot?.items.stash.availability === "available"
+    ? snapshot.items.stash.value ?? []
+    : [];
+  const observedBoardIds = observedRunBoard
+    .filter((item) => item.zone === "hand" && item.templateId)
+    .map((item) => item.templateId as string);
+  const liveBoardIds = snapshotBoard
+    .map((item) => item.definitionId)
+    .filter((id): id is string => !!id);
+  const observedStashIds = observedRunBoard
+    .filter((item) => item.zone === "stash" && item.templateId)
+    .map((item) => item.templateId as string);
+  const liveStashIds = snapshotStash
+    .map((item) => item.definitionId)
+    .filter((id): id is string => !!id);
+  const recommendationBoardIds = [...new Set([...liveBoardIds, ...observedBoardIds])];
+  const recommendationStashIds = [...new Set([...liveStashIds, ...observedStashIds])];
+  const recommendationHero = currentMatch?.hero ??
+    (snapshot?.run.hero.availability === "available" ? snapshot.run.hero.value : null);
+  const recommendationBoardKey = recommendationBoardIds.join("|");
+  const recommendationStashKey = recommendationStashIds.join("|");
+
+  useEffect(() => {
+    if (!overlay) return;
+    let cancelled = false;
+    setRecommendationState((current) => ({ ...current, loading: true, error: null }));
+    window.grimoire.getRecommendations(
+      recommendationHero,
+      recommendationBoardIds,
+      recommendationStashIds
+    ).then((result) => {
+      if (!cancelled && result) setRecommendationState(result);
+    }).catch((error: unknown) => {
+      if (!cancelled) setRecommendationState((current) => ({
+        ...current,
+        loading: false,
+        error: error instanceof Error ? error.message : String(error)
+      }));
+    });
+    return () => { cancelled = true; };
+  }, [overlay, recommendationHero, recommendationBoardKey, recommendationStashKey]);
 
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
   const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
@@ -186,24 +241,98 @@ export default function App() {
     });
   }
 
+  function refreshRecommendations() {
+    setRecommendationState((current) => ({ ...current, loading: true }));
+    window.grimoire.refreshRecommendations(
+      recommendationHero,
+      recommendationBoardIds,
+      recommendationStashIds
+    ).then((result) => {
+      if (result) setRecommendationState(result);
+    }).catch((error: unknown) => {
+      setRecommendationState((current) => ({
+        ...current,
+        loading: false,
+        error: error instanceof Error ? error.message : String(error)
+      }));
+    });
+  }
+
   if (overlay) {
-    const overlayItems = snapshot?.items.board.value ?? [];
+    const liveOverlayItems = snapshotBoard;
+    const loggedOverlayItems = observedRunBoard
+      .filter((item) => item.zone === "hand")
+      .map((item) => {
+        const card = item.templateId
+          ? codexState.data?.cards.find((entry) => entry.id.toLowerCase() === item.templateId?.toLowerCase())
+          : undefined;
+        return {
+          instanceId: item.instanceId,
+          definitionId: item.templateId ?? undefined,
+          name: card?.name ?? "Unknown item",
+          size: item.size === "small" ? 1 : item.size === "medium" ? 2 : item.size === "large" ? 3 : undefined,
+          location: "board" as const,
+          slotIndex: item.socketNumber
+        };
+      });
+    const overlayItems = liveOverlayItems.length ? liveOverlayItems : loggedOverlayItems;
+    const overlayBoardTitle = recommendationHero ?? "Waiting for hero detection";
     return (
-      <main className="overlay-shell">
-        <div className="overlay-topline">
-          <div className="overlay-brand"><span className="brand-crest">G</span><strong>GRIMOIRE</strong></div>
-          <span className={"signal-pill " + connectionState}><i />{connectionLabel}</span>
-        </div>
-        <div className="overlay-metrics">
-          <Metric label="DAY" value={display(snapshot?.run.day)} glyph="☼" />
-          <Metric label="GOLD" value={display(snapshot?.run.gold)} glyph="◈" />
-          <Metric label="HEALTH" value={display(snapshot?.run.health) + "/" + display(snapshot?.run.maxHealth)} glyph="♡" />
-        </div>
-        <div className="overlay-list">
-          {overlayItems.length ? overlayItems.slice(0, 5).map((item) => (
-            <ItemRow item={item} key={item.instanceId} />
-          )) : <p className="overlay-empty">{snapshot ? "No board items observed." : "Waiting for the market signal…"}</p>}
-        </div>
+      <main className="overlay-shell overlay-shell-expanded">
+        <section className="overlay-main">
+          <div className="overlay-topline">
+            <div className="overlay-brand"><span className="brand-crest">G</span><strong>GRIMOIRE</strong><small>RUN COMPANION</small></div>
+            <span className={"signal-pill " + connectionState}><i />{connectionLabel}</span>
+          </div>
+          <div className="overlay-run-heading">
+            <div>
+              <span className="section-kicker">CURRENT RUN</span>
+              <strong>{overlayBoardTitle}</strong>
+              <small>{currentMatch ? (currentMatch.observedFrom === "mid-match" ? "ATTACHED MID-RUN" : "RECORDING THIS RUN") : "WAITING FOR THE BAZAAR RUN LOG"}</small>
+            </div>
+            <span className={currentMatch ? "overlay-recording-chip" : "overlay-waiting-chip"}>
+              {currentMatch ? "● RECORDING" : "○ NO RUN"}
+            </span>
+          </div>
+          <div className="overlay-metrics">
+            <Metric label="DAY" value={display(snapshot?.run.day)} glyph="☼" />
+            <Metric label="GOLD" value={display(snapshot?.run.gold)} glyph="◈" />
+            <Metric label="HEALTH" value={display(snapshot?.run.health) + "/" + display(snapshot?.run.maxHealth)} glyph="♡" />
+            <Metric label="WINS" value={display(snapshot?.run.wins)} glyph="✦" />
+          </div>
+          <section className="overlay-board-panel">
+            <header>
+              <div><span className="panel-kicker">YOUR BUILD</span><strong>Observed board</strong></div>
+              <span>{overlayItems.length} ITEMS</span>
+            </header>
+            <div className="overlay-list">
+              {overlayItems.length ? overlayItems.slice(0, 12).map((item) => (
+                <ItemRow item={item} key={item.instanceId} />
+              )) : (
+                <div className="overlay-board-empty">
+                  <span>◈</span>
+                  <strong>{currentMatch ? "Waiting for board items" : "Waiting for the market signal"}</strong>
+                  <p>{currentMatch
+                    ? "The run is detected. Board recommendations will populate as item data becomes available in the game log."
+                    : "Start a Bazaar run with GRIMOIRE open. The companion watches for your hero and board."}</p>
+                </div>
+              )}
+            </div>
+            {recommendationStashIds.length ? (
+              <div className="overlay-stash-note">STASH ITEMS OBSERVED · {recommendationStashIds.length}</div>
+            ) : null}
+          </section>
+          <div className="overlay-footer-note">
+            <span>KNOWLEDGE IS THE SHARPEST BARGAIN</span>
+            <span>BAZAAR COMPANION · KZS EDITION</span>
+          </div>
+        </section>
+
+        <OverlayRecommendations
+          state={recommendationState}
+          catalog={codexState.data}
+          onRefresh={refreshRecommendations}
+        />
       </main>
     );
   }
