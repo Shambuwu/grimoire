@@ -3,6 +3,7 @@ import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../shar
 import type { BazaarCodexState } from "../shared/codex";
 import type { MatchHistoryState } from "../shared/match-history";
 import type { BazaarRecommendationState } from "../shared/recommendations";
+import type { GrimoireDiagnosticsReport, GrimoireLogLine, OverlayRuntimeDiagnostics } from "../shared/diagnostics";
 
 contextBridge.exposeInMainWorld("grimoire", {
   getCodex: (): Promise<BazaarCodexState> => ipcRenderer.invoke("grimoire:get-codex"),
@@ -32,6 +33,17 @@ contextBridge.exposeInMainWorld("grimoire", {
   },
   getMatchHistory: (): Promise<MatchHistoryState> => ipcRenderer.invoke("grimoire:get-match-history"),
   refreshMatchHistory: (): Promise<MatchHistoryState> => ipcRenderer.invoke("grimoire:refresh-match-history"),
+  finishCurrentMatch: (): Promise<MatchHistoryState | null> => ipcRenderer.invoke("grimoire:finish-current-match"),
+  getDiagnostics: (): Promise<GrimoireDiagnosticsReport> => ipcRenderer.invoke("grimoire:get-diagnostics"),
+  getLogs: (): Promise<GrimoireLogLine[]> => ipcRenderer.invoke("grimoire:get-logs"),
+  getOverlayStatus: (): Promise<OverlayRuntimeDiagnostics> => ipcRenderer.invoke("grimoire:get-overlay-status"),
+  showOverlay: (): Promise<OverlayRuntimeDiagnostics> => ipcRenderer.invoke("grimoire:show-overlay"),
+  hideOverlay: (): Promise<OverlayRuntimeDiagnostics> => ipcRenderer.invoke("grimoire:hide-overlay"),
+  onLog: (callback: (line: GrimoireLogLine) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, line: GrimoireLogLine) => callback(line);
+    ipcRenderer.on("grimoire:log", listener);
+    return () => ipcRenderer.removeListener("grimoire:log", listener);
+  },
   onMatchHistoryUpdate: (callback: (state: MatchHistoryState) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: MatchHistoryState) => callback(state);
     ipcRenderer.on("grimoire:match-history", listener);
