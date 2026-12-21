@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { BridgeStatus, GameItem, GameProcessStatus, GameStateSnapshot, Observed } from "../../../shared/game-state";
+import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../../../shared/game-state";
 import type { BazaarCodexState } from "../../../shared/codex";
 import type { MatchHistoryState } from "../../../shared/match-history";
 import type { BazaarRecommendationState } from "../../../shared/recommendations";
@@ -20,35 +20,6 @@ function readPreferences(): Preferences {
   } catch {
     return DEFAULT_PREFERENCES;
   }
-}
-
-function display<T>(field: Observed<T> | undefined, fallback = "—"): string {
-  return !field || field.availability !== "available" || field.value === null ? fallback : String(field.value);
-}
-
-function Metric({ label, value, glyph }: { label: string; value: string; glyph: string }) {
-  return (
-    <article className="metric-card">
-      <span className="metric-glyph" aria-hidden="true">{glyph}</span>
-      <div className="metric-copy">
-        <span className="metric-label">{label}</span>
-        <strong>{value}</strong>
-      </div>
-    </article>
-  );
-}
-
-function ItemRow({ item, location }: { item: GameItem; location?: string }) {
-  return (
-    <div className="item-row">
-      <div className="item-glyph" aria-hidden="true">✧</div>
-      <div className="item-main">
-        <strong>{item.name}</strong>
-        <small>{item.tier ?? "Tier not observed"}{item.size ? " · " + item.size + " space" : ""}{item.enchantment ? " · " + item.enchantment : ""}</small>
-      </div>
-      {location && <span className="item-location">{location}</span>}
-    </div>
-  );
 }
 
 function EmptyState({ title, children }: { title: string; children: string }) {
@@ -117,6 +88,16 @@ export default function App() {
   });
   const [preferences, setPreferences] = useState<Preferences>(readPreferences);
   const overlay = window.location.hash === "#/overlay";
+
+  useEffect(() => {
+    const className = "grimoire-overlay-mode";
+    document.documentElement.classList.toggle(className, overlay);
+    document.body.classList.toggle(className, overlay);
+    return () => {
+      document.documentElement.classList.remove(className);
+      document.body.classList.remove(className);
+    };
+  }, [overlay]);
 
   useEffect(() => {
     window.grimoire.getState().then(setSnapshot).catch(() => undefined);
@@ -276,75 +257,8 @@ export default function App() {
   }
 
   if (overlay) {
-    const liveOverlayItems = snapshotBoard;
-    const loggedOverlayItems = observedRunBoard
-      .filter((item) => item.zone === "hand")
-      .map((item) => {
-        const card = item.templateId
-          ? codexState.data?.cards.find((entry) => entry.id.toLowerCase() === item.templateId?.toLowerCase())
-          : undefined;
-        return {
-          instanceId: item.instanceId,
-          definitionId: item.templateId ?? undefined,
-          name: card?.name ?? "Unknown item",
-          size: item.size === "small" ? 1 : item.size === "medium" ? 2 : item.size === "large" ? 3 : undefined,
-          location: "board" as const,
-          slotIndex: item.socketNumber
-        };
-      });
-    const overlayItems = liveOverlayItems.length ? liveOverlayItems : loggedOverlayItems;
-    const overlayBoardTitle = recommendationHero ?? "Waiting for hero detection";
     return (
-      <main className="overlay-shell overlay-shell-expanded">
-        <section className="overlay-main">
-          <div className="overlay-topline">
-            <div className="overlay-brand"><span className="brand-crest">G</span><strong>GRIMOIRE</strong><small>RUN COMPANION</small></div>
-            <span className={"signal-pill " + connectionState}><i />{connectionLabel}</span>
-          </div>
-          <div className="overlay-run-heading">
-            <div>
-              <span className="section-kicker">CURRENT RUN</span>
-              <strong>{overlayBoardTitle}</strong>
-              <small>{currentMatch ? (currentMatch.observedFrom === "mid-match" ? "ATTACHED MID-RUN" : "RECORDING THIS RUN") : "WAITING FOR THE BAZAAR RUN LOG"}</small>
-            </div>
-            <span className={currentMatch ? "overlay-recording-chip" : "overlay-waiting-chip"}>
-              {currentMatch ? "● RECORDING" : "○ NO RUN"}
-            </span>
-          </div>
-          <div className="overlay-metrics">
-            <Metric label="DAY" value={display(snapshot?.run.day)} glyph="☼" />
-            <Metric label="GOLD" value={display(snapshot?.run.gold)} glyph="◈" />
-            <Metric label="HEALTH" value={display(snapshot?.run.health) + "/" + display(snapshot?.run.maxHealth)} glyph="♡" />
-            <Metric label="WINS" value={display(snapshot?.run.wins)} glyph="✦" />
-          </div>
-          <section className="overlay-board-panel">
-            <header>
-              <div><span className="panel-kicker">YOUR BUILD</span><strong>Observed board</strong></div>
-              <span>{overlayItems.length} ITEMS</span>
-            </header>
-            <div className="overlay-list">
-              {overlayItems.length ? overlayItems.slice(0, 12).map((item) => (
-                <ItemRow item={item} key={item.instanceId} />
-              )) : (
-                <div className="overlay-board-empty">
-                  <span>◈</span>
-                  <strong>{currentMatch ? "Waiting for board items" : "Waiting for the market signal"}</strong>
-                  <p>{currentMatch
-                    ? "The run is detected. Board recommendations will populate as item data becomes available in the game log."
-                    : "Start a Bazaar run with GRIMOIRE open. The companion watches for your hero and board."}</p>
-                </div>
-              )}
-            </div>
-            {recommendationStashIds.length ? (
-              <div className="overlay-stash-note">STASH ITEMS OBSERVED · {recommendationStashIds.length}</div>
-            ) : null}
-          </section>
-          <div className="overlay-footer-note">
-            <span>KNOWLEDGE IS THE SHARPEST BARGAIN</span>
-            <span>BAZAAR COMPANION · KZS EDITION</span>
-          </div>
-        </section>
-
+      <main className="grimoire-overlay-root">
         <OverlayRecommendations
           state={recommendationState}
           catalog={codexState.data}
@@ -353,7 +267,6 @@ export default function App() {
       </main>
     );
   }
-
   return (
     <main className={"app-shell" + (preferences.compactCards ? " compact" : "") + (preferences.ambientMotion ? "" : " still") + (activeSection === "home" ? " home-mode" : "")}>
       <div className="ambient-dust dust-one" aria-hidden="true" />
@@ -413,7 +326,7 @@ export default function App() {
               variant="overlay"
               state="ready"
               label="OVERLAY"
-              detail="AUTOMATIC · The companion opens when GRIMOIRE launches. Its actual global shortcut and a manual Show/Hide control are in Settings → Diagnostics."
+              detail="AUTOMATIC · The card panel appears only while The Bazaar is the foreground application. Use the registered shortcut or Diagnostics to hide it while playing."
             />
             <ServiceGem
               variant="game"
@@ -489,8 +402,8 @@ export default function App() {
               </section>
               <section className="settings-card shortcut-card">
                 <span className="panel-kicker">QUICK ACCESS</span><h3>Overlay shortcut</h3>
-                <p>The overlay opens automatically when GRIMOIRE starts. Use the actual registered shortcut shown in Diagnostics, or use its manual Show/Hide control.</p>
-                <div className="setting-detail"><span>Overlay startup</span><strong>AUTOMATIC</strong></div>
+                <p>The overlay appears only while The Bazaar is the foreground application. It hides when you switch to another app and returns when you switch back.</p>
+                <div className="setting-detail"><span>Visibility</span><strong>GAME FOREGROUND</strong></div>
                 <div className="setting-detail"><span>Shortcut</span><strong>SEE DIAGNOSTICS</strong></div>
               </section>
               <DiagnosticsPanel />
