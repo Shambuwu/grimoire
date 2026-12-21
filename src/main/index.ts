@@ -2,10 +2,12 @@ import { app, BrowserWindow, globalShortcut, ipcMain } from "electron";
 import { join } from "node:path";
 import { LocalGameBridge } from "./bridge";
 import { createDemoSnapshot } from "../shared/demo-state";
+import { CodexService } from "./codex";
 
 let dashboard: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
 const bridge = new LocalGameBridge();
+let codex: CodexService | null = null;
 
 function createWindows() {
   const preload = join(__dirname, "../preload/index.js");
@@ -31,12 +33,19 @@ function createWindows() {
 app.whenReady().then(() => {
   createWindows();
   bridge.start();
+  codex = new CodexService(app.getPath("userData"));
+  ipcMain.handle("grimoire:get-codex", () => codex?.getState());
+  ipcMain.handle("grimoire:refresh-codex", () => codex?.refresh());
   ipcMain.handle("grimoire:get-state", () => bridge.getLatest());
   ipcMain.handle("grimoire:get-bridge-status", () => bridge.getStatus());
 
   bridge.subscribe(snapshot => {
     dashboard?.webContents.send("grimoire:state", snapshot);
     overlay?.webContents.send("grimoire:state", snapshot);
+  });
+
+  codex.subscribe(state => {
+    dashboard?.webContents.send("grimoire:codex-update", state);
   });
 
   bridge.subscribeStatus(status => {
