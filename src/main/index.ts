@@ -132,6 +132,7 @@ app.whenReady().then(() => {
   }
 
   globalShortcut.register("Control+Shift+G", () => {
+    overlay?.setIgnoreMouseEvents(true, { forward: true });
     if (overlay?.isVisible()) overlay.hide(); else overlay?.show();
   });
 });
