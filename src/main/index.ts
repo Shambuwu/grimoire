@@ -1,0 +1,53 @@
+import { app, BrowserWindow, globalShortcut, ipcMain } from "electron";
+import { join } from "node:path";
+import { LocalGameBridge } from "./bridge";
+import { createDemoSnapshot } from "../shared/demo-state";
+
+let dashboard: BrowserWindow | null = null;
+let overlay: BrowserWindow | null = null;
+const bridge = new LocalGameBridge();
+
+function createWindows() {
+  const preload = join(__dirname, "../preload/index.js");
+  dashboard = new BrowserWindow({
+    width: 1180, height: 780, minWidth: 900, minHeight: 620, title: "GRIMOIRE",
+    webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  overlay = new BrowserWindow({
+    width: 420, height: 300, x: 40, y: 80, frame: false, transparent: true,
+    resizable: true, alwaysOnTop: true, show: false,
+    webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  if (devUrl) {
+    void dashboard.loadURL(devUrl);
+    void overlay.loadURL(`${devUrl}#/overlay`);
+  } else {
+    void dashboard.loadFile(join(__dirname, "../renderer/index.html"));
+    void overlay.loadFile(join(__dirname, "../renderer/index.html"), { hash: "/overlay" });
+  }
+}
+
+app.whenReady().then(() => {
+  createWindows();
+  bridge.start();
+  ipcMain.handle("grimoire:get-state", () => bridge.getLatest());
+  bridge.subscribe(snapshot => {
+    dashboard?.webContents.send("grimoire:state", snapshot);
+    overlay?.webContents.send("grimoire:state", snapshot);
+  });
+  if (process.env.GRIMOIRE_DEMO === "1") {
+    let sequence = 1;
+    setInterval(() => {
+      const snapshot = createDemoSnapshot(sequence++);
+      dashboard?.webContents.send("grimoire:state", snapshot);
+      overlay?.webContents.send("grimoire:state", snapshot);
+    }, 1000);
+  }
+  globalShortcut.register("Control+Shift+G", () => {
+    if (overlay?.isVisible()) overlay.hide(); else overlay?.show();
+  });
+});
+app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindows(); });
+app.on("will-quit", () => { globalShortcut.unregisterAll(); bridge.stop(); });
+app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
