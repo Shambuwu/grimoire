@@ -31,3 +31,10 @@ export interface GameStateSnapshot {
   items: { board: Observed<GameItem[]>; stash: Observed<GameItem[]>; shop: Observed<GameItem[]> };
   diagnostics: { adapter: string; warnings: string[] };
 }
+
+export interface BridgeStatus {
+  pluginConnected: boolean;
+  pluginVersion: string | null;
+  connectedAt: string | null;
+  lastSnapshotAt: string | null;
+}
