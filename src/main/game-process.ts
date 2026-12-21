@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { createInterface, type Interface as ReadlineInterface } from "node:readline";
 import type { GameProcessStatus } from "../shared/game-state";
 
 const GAME_PROCESS_NAMES = new Set([
@@ -6,15 +7,64 @@ const GAME_PROCESS_NAMES = new Set([
   "thebazaarwin64shipping"
 ]);
 
+const FOREGROUND_PROCESS_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+public static class GrimoireForegroundProbe
+{
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    public static string GetForegroundProcessName()
+    {
+        IntPtr window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return "";
+        uint processId;
+        GetWindowThreadProcessId(window, out processId);
+        if (processId == 0) return "";
+        try
+        {
+            return Process.GetProcessById((int)processId).ProcessName;
+        }
+        catch
+        {
+            return "";
+        }
+    }
+}
+'@
+
+while ($true) {
+    try {
+        [Console]::Out.WriteLine([GrimoireForegroundProbe]::GetForegroundProcessName())
+    }
+    catch {
+        [Console]::Out.WriteLine('')
+    }
+    [Console]::Out.Flush()
+    Start-Sleep -Milliseconds 350
+}
+`;
+
+function normalizeProcessName(value: string): string {
+  return value
+    .replace(/\.exe$/i, "")
+    .replace(/[^a-z0-9]/gi, "")
+    .toLowerCase();
+}
+
 function findGameProcess(taskList: string): string | null {
   for (const line of taskList.split(/\r?\n/)) {
     const imageName = /^"([^"]+)"/.exec(line)?.[1];
     if (!imageName) continue;
-    const normalized = imageName
-      .replace(/\.exe$/i, "")
-      .replace(/[^a-z0-9]/gi, "")
-      .toLowerCase();
-    if (GAME_PROCESS_NAMES.has(normalized)) return imageName;
+    if (GAME_PROCESS_NAMES.has(normalizeProcessName(imageName))) return imageName;
   }
   return null;
 }
@@ -33,13 +83,17 @@ function readTaskList(): Promise<string> {
 export class GameProcessMonitor {
   private timer: ReturnType<typeof setInterval> | null = null;
   private polling = false;
+  private foregroundWatcher: ChildProcess | null = null;
+  private foregroundLines: ReadlineInterface | null = null;
   private listeners = new Set<(status: GameProcessStatus) => void>();
   private status: GameProcessStatus = {
     supported: process.platform === "win32",
     running: false,
+    foreground: false,
     processName: null,
     checkedAt: null,
-    error: null
+    error: null,
+    foregroundError: null
   };
 
   start() {
@@ -53,12 +107,13 @@ export class GameProcessMonitor {
       return;
     }
     void this.refresh();
-    this.timer = setInterval(() => void this.refresh(), 2500);
+    this.timer = setInterval(() => void this.refresh(), 2000);
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.stopForegroundWatcher();
   }
 
   getStatus(): GameProcessStatus {
@@ -75,18 +130,81 @@ export class GameProcessMonitor {
     this.listeners.forEach(listener => listener(status));
   }
 
+  private setForeground(foreground: boolean, foregroundError = this.status.foregroundError) {
+    if (
+      this.status.foreground === foreground &&
+      this.status.foregroundError === foregroundError
+    ) return;
+    this.status = { ...this.status, foreground, foregroundError };
+    this.publish();
+  }
+
+  private startForegroundWatcher() {
+    if (this.foregroundWatcher || process.platform !== "win32") return;
+
+    const watcher = spawn(
+      "powershell.exe",
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", FOREGROUND_PROCESS_SCRIPT],
+      { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }
+    );
+    this.foregroundWatcher = watcher;
+
+    if (!watcher.stdout) {
+      this.foregroundWatcher = null;
+      this.setForeground(false, "Foreground process stream could not be opened.");
+      watcher.kill();
+      return;
+    }
+
+    const lines = createInterface({ input: watcher.stdout, crlfDelay: Infinity });
+    this.foregroundLines = lines;
+    lines.on("line", (line) => {
+      if (this.foregroundWatcher !== watcher) return;
+      this.setForeground(GAME_PROCESS_NAMES.has(normalizeProcessName(line.trim())), null);
+    });
+
+    watcher.on("error", (error) => {
+      if (this.foregroundWatcher !== watcher) return;
+      this.foregroundWatcher = null;
+      this.foregroundLines?.close();
+      this.foregroundLines = null;
+      this.setForeground(false, error.message);
+      console.warn("[game-process] foreground detection failed", { message: error.message });
+    });
+
+    watcher.on("exit", (code) => {
+      if (this.foregroundWatcher !== watcher) return;
+      this.foregroundWatcher = null;
+      this.foregroundLines?.close();
+      this.foregroundLines = null;
+      this.setForeground(false, code === 0 ? null : "Foreground process monitor stopped unexpectedly.");
+    });
+  }
+
+  private stopForegroundWatcher() {
+    const watcher = this.foregroundWatcher;
+    this.foregroundWatcher = null;
+    this.foregroundLines?.close();
+    this.foregroundLines = null;
+    if (watcher && !watcher.killed) watcher.kill();
+    this.setForeground(false, null);
+  }
+
   private async refresh() {
     if (this.polling || !this.status.supported) return;
     this.polling = true;
     try {
       const processName = findGameProcess(await readTaskList());
       this.status = {
+        ...this.status,
         supported: true,
         running: processName !== null,
         processName,
         checkedAt: new Date().toISOString(),
         error: null
       };
+      if (processName) this.startForegroundWatcher();
+      else this.stopForegroundWatcher();
     } catch (error) {
       this.status = {
         ...this.status,
