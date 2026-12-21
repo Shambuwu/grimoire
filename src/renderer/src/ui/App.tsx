@@ -413,7 +413,7 @@ export default function App() {
               variant="overlay"
               state="ready"
               label="OVERLAY"
-              detail="READY · Press Ctrl+Shift+G to show or hide your in-game companion."
+              detail="AUTOMATIC · The companion opens when GRIMOIRE launches. Its actual global shortcut and a manual Show/Hide control are in Settings → Diagnostics."
             />
             <ServiceGem
               variant="game"
@@ -489,8 +489,9 @@ export default function App() {
               </section>
               <section className="settings-card shortcut-card">
                 <span className="panel-kicker">QUICK ACCESS</span><h3>Overlay shortcut</h3>
-                <p>Show or hide the floating GRIMOIRE overlay while you play. The shortcut is selected automatically from available key combinations. Settings also has a manual Show/Hide control.</p>
-                <div className="shortcut-key"><kbd>CTRL</kbd><b>+</b><kbd>SHIFT</kbd><b>+</b><kbd>G</kbd></div>
+                <p>The overlay opens automatically when GRIMOIRE starts. Use the actual registered shortcut shown in Diagnostics, or use its manual Show/Hide control.</p>
+                <div className="setting-detail"><span>Overlay startup</span><strong>AUTOMATIC</strong></div>
+                <div className="setting-detail"><span>Shortcut</span><strong>SEE DIAGNOSTICS</strong></div>
               </section>
               <DiagnosticsPanel />
             </div>
