@@ -1240,7 +1240,7 @@ body:has(.overlay-shell-expanded),
 .advisor-detail-meta span { color: #b39a69; font: 6px var(--mono); letter-spacing: .07em; }
 .advisor-card-description { margin: 8px 0; color: #aab8a9; font: 9px/1.5 'DM Sans',sans-serif; }
 .advisor-card-description.muted { color: #788e83; }
-.advisor-evidence-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 6px; margin: 9px 0; }
+.advisor-evidence-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 9px 0; }
 .advisor-evidence-grid > div { display: grid; gap: 4px; padding: 8px; border: 1px solid rgba(132,178,163,.15); border-radius: 4px; background: rgba(4,18,24,.45); }
 .advisor-evidence-grid small { color: #83958a; font: 6px var(--mono); letter-spacing: .1em; }
 .advisor-evidence-grid strong { color: #e9d8b8; font: 500 14px var(--serif); }
