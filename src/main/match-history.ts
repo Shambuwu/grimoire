@@ -400,7 +400,14 @@ export class MatchHistoryService {
     if (line.includes(RUN_END_MARKER)) {
       this.endMarkersSeen += 1;
       this.lastEndMarkerAt = new Date().toISOString();
-      const match = this.ensureCurrentMatch();
+      const match = this.currentMatch;
+      if (!match) {
+        // A terminal marker without an active run must not fabricate a new
+        // partial record, especially when the user has already archived it.
+        console.warn("[match-history] run-end marker observed without an active run; ignored");
+        this.publish();
+        return;
+      }
       match.status = "finished";
       match.finishSource = "log-marker";
       match.endedAt = this.lastEndMarkerAt;
