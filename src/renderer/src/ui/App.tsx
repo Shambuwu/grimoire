@@ -406,9 +406,9 @@ export default function App() {
             />
             <ServiceGem
               variant="advisor"
-              state="planned"
+              state="ready"
               label="ADVISOR"
-              detail="COMING SOON · Build guidance and item suggestions are planned for a later update."
+              detail="AVAILABLE · The in-game Run Intelligence panel separates hero-wide top cards from recommendations that overlap with your observed build."
             />
             <ServiceGem
               variant="live"
