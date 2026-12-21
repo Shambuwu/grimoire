@@ -46,7 +46,7 @@ internal sealed class GameStateReader
 
         var board = hasActiveRun && player != null
             ? ReadInventory(Read(player, "Hand"), "board", warnings)
-            : InventoryRead.NotObserved();
+            : InventoryRead.Missing();
         var stash = hasActiveRun && player != null
             ? ReadInventory(Read(player, "Stash"), "stash", warnings)
             : InventoryRead.NotObserved();
@@ -247,7 +247,7 @@ internal sealed class GameStateReader
         {
             var result = method.Invoke(container, null) as IEnumerable;
             if (result == null)
-                return InventoryRead.Available(new List<CardRead>());
+                return InventoryRead.FromAvailable(new List<CardRead>());
 
             var cards = new List<CardRead>();
             foreach (var pair in result)
@@ -261,7 +261,7 @@ internal sealed class GameStateReader
                 if (captured != null)
                     cards.Add(captured);
             }
-            return InventoryRead.Available(cards);
+            return InventoryRead.FromAvailable(cards);
         }
         catch (Exception exception)
         {
@@ -490,9 +490,9 @@ internal sealed class GameStateReader
         public bool NotObserved { get; private set; }
         public List<CardRead> Items { get; private set; } = new List<CardRead>();
 
-        public static InventoryRead Available(List<CardRead> items) =>
+        public static InventoryRead FromAvailable(List<CardRead> items) =>
             new InventoryRead { Available = true, Items = items };
         public static InventoryRead Unavailable() => new InventoryRead();
-        public static InventoryRead NotObserved() => new InventoryRead { NotObserved = true };
+        public static InventoryRead Missing() => new InventoryRead { NotObserved = true };
     }
 }
