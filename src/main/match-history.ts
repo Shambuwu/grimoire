@@ -7,6 +7,7 @@ import type {
   MatchHistoryState,
   MatchRecord
 } from "../shared/match-history";
+import type { MatchRecorderDiagnostics } from "../shared/diagnostics";
 
 /**
  * GRIMOIRE's local match recorder.
@@ -81,6 +82,14 @@ export class MatchHistoryService {
   private lastFinishedId: string | null = null;
   private currentMatch: MatchRecord | null = null;
 
+  private linesSeen = 0;
+  private startMarkersSeen = 0;
+  private endMarkersSeen = 0;
+  private heroMarkersSeen = 0;
+  private boardSnapshotsSeen = 0;
+  private lastStartMarkerAt: string | null = null;
+  private lastEndMarkerAt: string | null = null;
+
   constructor(userDataPath: string) {
     this.directory = join(userDataPath, "matches");
     this.logPath = defaultPlayerLogPath();
@@ -106,6 +115,46 @@ export class MatchHistoryService {
 
   async getState(): Promise<MatchHistoryState> {
     await this.ready;
+    return this.buildState();
+  }
+
+  getDiagnostics(): MatchRecorderDiagnostics {
+    return {
+      logAvailable: this.fileAvailable,
+      lastCheckedAt: this.lastCheckedAt,
+      error: this.error,
+      linesSeen: this.linesSeen,
+      startMarkersSeen: this.startMarkersSeen,
+      endMarkersSeen: this.endMarkersSeen,
+      heroMarkersSeen: this.heroMarkersSeen,
+      boardSnapshotsSeen: this.boardSnapshotsSeen,
+      lastStartMarkerAt: this.lastStartMarkerAt,
+      lastEndMarkerAt: this.lastEndMarkerAt,
+      unterminatedEndMarkerPending: this.carry.includes(RUN_END_MARKER),
+      currentMatchId: this.currentMatch?.id ?? null,
+      currentMatchStatus: this.currentMatch?.status ?? null,
+      currentHero: this.currentMatch?.hero ?? this.lastKnownHero,
+      currentBoardItems: this.currentMatch?.lastObservedBoard.length ?? 0
+    };
+  }
+
+  async finishCurrentMatch(): Promise<MatchHistoryState> {
+    await this.ready;
+    const match = this.currentMatch;
+    if (!match) return this.buildState();
+
+    const now = new Date().toISOString();
+    match.status = "finished";
+    match.finishSource = "manual";
+    match.endedAt = now;
+    match.lastSeenAt = now;
+    if (!match.hero && this.lastKnownHero) match.hero = this.lastKnownHero;
+
+    await this.persist(match);
+    this.lastFinishedId = match.id;
+    this.currentMatch = null;
+    console.info("[match-history] current run manually marked finished");
+    this.publish();
     return this.buildState();
   }
 
@@ -212,6 +261,7 @@ export class MatchHistoryService {
         this.fileOffset = info.size;
         this.fileInitialized = true;
         this.carry = "";
+        console.info("[match-history] attached to Player.log tail; existing lines were not imported");
         this.publish();
         return;
       }
@@ -220,6 +270,7 @@ export class MatchHistoryService {
         // Unity rotated/truncated Player.log. Start at the new file's beginning.
         this.fileOffset = 0;
         this.carry = "";
+        console.info("[match-history] Player.log rotated or truncated; following the new file");
       }
 
       if (info.size > this.fileOffset) {
@@ -239,12 +290,27 @@ export class MatchHistoryService {
           const lines = this.carry.split(/\r\n|\n|\r/);
           this.carry = lines.pop() ?? "";
           for (const line of lines) {
-            if (line) await this.handleAllowlistedLine(line);
+            if (!line) continue;
+            this.linesSeen += 1;
+            await this.handleAllowlistedLine(line);
+          }
+
+          // Unity occasionally leaves its final log line without a newline.
+          // Keep ordinary partial lines buffered, but a complete lifecycle
+          // marker is sufficient evidence to process that line immediately.
+          if (this.carry.includes(RUN_END_MARKER) || this.carry.includes(RUN_START_MARKER)) {
+            const terminalMarkerLine = this.carry;
+            this.carry = "";
+            this.linesSeen += 1;
+            await this.handleAllowlistedLine(terminalMarkerLine);
           }
         }
       }
 
-      if (becameAvailable) this.publish();
+      if (becameAvailable) {
+        console.info("[match-history] Player.log became available");
+        this.publish();
+      }
     } catch {
       this.error = "The match recorder encountered a local log-reading error.";
       this.lastCheckedAt = new Date().toISOString();
@@ -260,6 +326,7 @@ export class MatchHistoryService {
       HERO_CHANGE_RE.exec(line)?.groups?.hero ??
       HERO_VO_RE.exec(line)?.groups?.hero;
     if (hero) {
+      this.heroMarkersSeen += 1;
       this.lastKnownHero = safeHeroName(hero);
       if (this.currentMatch && this.currentMatch.hero !== this.lastKnownHero) {
         this.currentMatch.hero = this.lastKnownHero;
@@ -270,6 +337,9 @@ export class MatchHistoryService {
     }
 
     if (line.includes(RUN_START_MARKER)) {
+      this.startMarkersSeen += 1;
+      this.lastStartMarkerAt = new Date().toISOString();
+      console.info("[match-history] run-start marker observed");
       if (this.currentMatch) {
         this.currentMatch.status = "interrupted";
         this.currentMatch.lastSeenAt = new Date().toISOString();
@@ -315,6 +385,7 @@ export class MatchHistoryService {
     if (BOARD_MARKER_RE.test(line)) {
       const board = this.parsePlayerBoard(line);
       if (board.length) {
+        this.boardSnapshotsSeen += 1;
         const match = this.ensureCurrentMatch();
         match.lastObservedBoard = board.map((item) => ({
           ...item,
@@ -327,14 +398,18 @@ export class MatchHistoryService {
     }
 
     if (line.includes(RUN_END_MARKER)) {
+      this.endMarkersSeen += 1;
+      this.lastEndMarkerAt = new Date().toISOString();
       const match = this.ensureCurrentMatch();
       match.status = "finished";
-      match.endedAt = new Date().toISOString();
+      match.finishSource = "log-marker";
+      match.endedAt = this.lastEndMarkerAt;
       match.lastSeenAt = match.endedAt;
       if (!match.hero && this.lastKnownHero) match.hero = this.lastKnownHero;
       await this.persist(match);
       this.lastFinishedId = match.id;
       this.currentMatch = null;
+      console.info("[match-history] run-end marker observed; run archived");
       this.publish();
     }
   }
