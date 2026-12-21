@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu } from "electron";
 import { join } from "node:path";
 import { LocalGameBridge } from "./bridge";
 import { createDemoSnapshot } from "../shared/demo-state";
@@ -10,14 +10,14 @@ const bridge = new LocalGameBridge();
 let codex: CodexService | null = null;
 
 function createWindows() {
-  const preload = join(__dirname, "../preload/index.js");
+  const preload = join(__dirname, "../preload/index.cjs");
   dashboard = new BrowserWindow({
-    width: 1180, height: 780, minWidth: 900, minHeight: 620, title: "GRIMOIRE",
+    width: 1180, height: 780, minWidth: 900, minHeight: 620, title: "GRIMOIRE", autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   overlay = new BrowserWindow({
     width: 420, height: 300, x: 40, y: 80, frame: false, transparent: true,
-    resizable: true, alwaysOnTop: true, show: false,
+    resizable: true, alwaysOnTop: true, show: false, autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
@@ -31,6 +31,7 @@ function createWindows() {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   createWindows();
   bridge.start();
   codex = new CodexService(app.getPath("userData"));
