@@ -134,6 +134,11 @@ export default function App() {
   useEffect(() => window.grimoire.onCodexUpdate(setCodexState), []);
 
   useEffect(() => {
+    if (!overlay) return;
+    return window.grimoire.onRecommendationsUpdate(setRecommendationState);
+  }, [overlay]);
+
+  useEffect(() => {
     window.grimoire.getMatchHistory().then(setMatchHistoryState).catch((error: unknown) => {
       setMatchHistoryState((current) => ({
         ...current,
