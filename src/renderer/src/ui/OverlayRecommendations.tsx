@@ -142,6 +142,12 @@ function DetailCard({
   const image = cardImage(item.cardId, catalog);
   const description = cardDescription(item.cardId, catalog);
   const card = catalog?.cards.find((entry) => entry.id.toLowerCase() === item.cardId.toLowerCase());
+  const source = activeContribution
+    ? item.contributions.find((entry) => entry.cardId === activeContribution) ?? null
+    : null;
+  const sourceCard = activeContribution
+    ? catalog?.cards.find((entry) => entry.id.toLowerCase() === activeContribution.toLowerCase())
+    : null;
 
   return (
     <section className="advisor-detail-card">
@@ -182,6 +188,23 @@ function DetailCard({
               onHover={() => onContributionHover(contribution.cardId)}
             />
           )) : <p className="advisor-card-description muted">No individual board-item overlap was returned for this recommendation.</p>}
+          {source ? (
+            <div className="advisor-source-preview">
+              <span className="section-kicker">OWNED ITEM CONTRIBUTION</span>
+              <div className="advisor-source-preview-main">
+                <div className="advisor-source-preview-art">
+                  {sourceCard?.imageUrl ? <img src={sourceCard.imageUrl} alt="" /> : <span>✧</span>}
+                </div>
+                <div>
+                  <strong>{sourceCard?.name ?? "Uncatalogued item"}</strong>
+                  <small>{numberText(source.supportingBuilds)} builds · {numberText(source.supportingTenWinRuns)} ten-win runs</small>
+                </div>
+              </div>
+              {sourceCard?.description.length ? (
+                <p>{sourceCard.description.slice(0, 2).join(" ")}</p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : (
         <p className="advisor-detail-explainer">
