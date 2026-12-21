@@ -22,6 +22,7 @@ declare global {
       onMatchHistoryUpdate(callback: (state: MatchHistoryState) => void): () => void;
       getDiagnostics(): Promise<GrimoireDiagnosticsReport>;
       getLogs(): Promise<GrimoireLogLine[]>;
+      installGamePlugin(): Promise<{ status: "installed" | "cancelled" | "error"; message: string }>;
       getOverlayStatus(): Promise<OverlayRuntimeDiagnostics>;
       showOverlay(): Promise<OverlayRuntimeDiagnostics>;
       hideOverlay(): Promise<OverlayRuntimeDiagnostics>;
