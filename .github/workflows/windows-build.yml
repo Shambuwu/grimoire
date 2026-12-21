@@ -29,8 +29,16 @@ jobs:
         with:
           node-version: 22
 
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Build BepInEx game plugin
+        run: dotnet build grimoire-plugin/Grimoire.Plugin.csproj --configuration Release --nologo
 
       - name: Verify Electron binary
         run: npx electron --version
