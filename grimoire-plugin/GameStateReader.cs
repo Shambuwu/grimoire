@@ -286,8 +286,7 @@ internal sealed class GameStateReader
                 if (method.Name != "TryParse")
                     return false;
                 var parameters = method.GetParameters();
-                return parameters.Length == 2 && parameters[0].ParameterType == typeof(string) &&
-                    parameters[1].IsOut;
+                return parameters.Length == 1 && parameters[0].ParameterType == typeof(string);
             });
 
         if (tryParse == null)
@@ -302,10 +301,9 @@ internal sealed class GameStateReader
                 continue;
             try
             {
-                var parseArgs = new object?[] { entry.ToString(), null };
-                if (!(bool)(tryParse.Invoke(null, parseArgs) ?? false) || parseArgs[1] == null)
+                var instanceId = tryParse.Invoke(null, new object?[] { entry.ToString() });
+                if (instanceId == null)
                     continue;
-                var instanceId = parseArgs[1]!;
                 var entity = TryGetEntity(entities, instanceId);
                 if (!IsItemCard(entity))
                     continue;
