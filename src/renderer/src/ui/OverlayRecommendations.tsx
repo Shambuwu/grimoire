@@ -285,9 +285,11 @@ export default function OverlayRecommendations({
   return (
     <div
       className="overlay-advisor-stage"
+      onMouseEnter={() => window.grimoire.setOverlayInteractive(true)}
       onMouseLeave={() => {
         setActive(null);
         setActiveContribution(null);
+        window.grimoire.setOverlayInteractive(false);
       }}
     >
       {activeItem && activeSection ? (
