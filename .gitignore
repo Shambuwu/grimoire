@@ -1,0 +1,13 @@
+node_modules/
+out/
+release/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+bin/
+obj/
+.vs/
+.idea/
+.DS_Store
