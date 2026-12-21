@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { LocalGameBridge } from "./bridge";
 import { createDemoSnapshot } from "../shared/demo-state";
 import { CodexService } from "./codex";
+import { GameProcessMonitor } from "./game-process";
 
 let dashboard: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
 const bridge = new LocalGameBridge();
+const gameProcessMonitor = new GameProcessMonitor();
 let codex: CodexService | null = null;
 
 function createWindows() {
@@ -34,11 +36,13 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindows();
   bridge.start();
+  gameProcessMonitor.start();
   codex = new CodexService(app.getPath("userData"));
   ipcMain.handle("grimoire:get-codex", () => codex?.getState());
   ipcMain.handle("grimoire:refresh-codex", () => codex?.refresh());
   ipcMain.handle("grimoire:get-state", () => bridge.getLatest());
   ipcMain.handle("grimoire:get-bridge-status", () => bridge.getStatus());
+  ipcMain.handle("grimoire:get-game-process-status", () => gameProcessMonitor.getStatus());
 
   bridge.subscribe(snapshot => {
     dashboard?.webContents.send("grimoire:state", snapshot);
@@ -52,6 +56,11 @@ app.whenReady().then(() => {
   bridge.subscribeStatus(status => {
     dashboard?.webContents.send("grimoire:bridge-status", status);
     overlay?.webContents.send("grimoire:bridge-status", status);
+  });
+
+  gameProcessMonitor.subscribe(status => {
+    dashboard?.webContents.send("grimoire:game-process-status", status);
+    overlay?.webContents.send("grimoire:game-process-status", status);
   });
 
   if (process.env.GRIMOIRE_DEMO === "1") {
@@ -69,5 +78,5 @@ app.whenReady().then(() => {
 });
 
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindows(); });
-app.on("will-quit", () => { globalShortcut.unregisterAll(); bridge.stop(); });
+app.on("will-quit", () => { globalShortcut.unregisterAll(); gameProcessMonitor.stop(); bridge.stop(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
