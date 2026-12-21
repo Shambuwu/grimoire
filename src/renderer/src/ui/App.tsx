@@ -73,7 +73,8 @@ export default function App() {
     pluginConnected: false, pluginVersion: null, connectedAt: null, lastSnapshotAt: null
   });
   const [gameProcessStatus, setGameProcessStatus] = useState<GameProcessStatus>({
-    supported: true, running: false, processName: null, checkedAt: null, error: null
+    supported: true, running: false, foreground: false, processName: null,
+    checkedAt: null, error: null, foregroundError: null
   });
   const [activeSection, setActiveSection] = useState<Section>("home");
   const [codexState, setCodexState] = useState<BazaarCodexState>({ data: null, error: null, refreshing: false });
