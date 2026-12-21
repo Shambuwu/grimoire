@@ -41,6 +41,9 @@ function createWindows() {
     autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
+  // The companion must not steal clicks from The Bazaar. The renderer opts in
+  // only while the pointer is over the interactive intelligence panel.
+  overlay.setIgnoreMouseEvents(true, { forward: true });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) {
     void dashboard.loadURL(devUrl);
@@ -71,6 +74,10 @@ app.whenReady().then(() => {
   ipcMain.handle("grimoire:refresh-match-history", () => matchHistory?.refresh() ?? Promise.resolve({
     matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: "Match history is not ready."
   }));
+  ipcMain.on("grimoire:set-overlay-interactive", (event, interactive: unknown) => {
+    if (event.sender !== overlay?.webContents) return;
+    overlay?.setIgnoreMouseEvents(interactive !== true, { forward: true });
+  });
   ipcMain.handle("grimoire:get-recommendations", (_event, hero: unknown, board: unknown, stash: unknown) => {
     const safeHero = typeof hero === "string" ? hero : null;
     const safeIds = (value: unknown) => Array.isArray(value)
