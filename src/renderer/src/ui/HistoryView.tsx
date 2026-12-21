@@ -101,11 +101,13 @@ function RunDetail({ record, catalog, onClose }: {
 export default function HistoryView({
   state,
   catalog,
-  onRefresh
+  onRefresh,
+  onFinish
 }: {
   state: MatchHistoryState;
   catalog: BazaarCodexSnapshot | null;
   onRefresh: () => void;
+  onFinish: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -156,7 +158,20 @@ export default function HistoryView({
         <article className="history-current">
           <div className="history-current-top">
             <div><span className="panel-kicker">LIVE LEDGER</span><h2>Current run</h2></div>
-            <span className="history-live-chip"><i /> RECORDING</span>
+            <div className="history-current-actions">
+              <span className="history-live-chip"><i /> RECORDING</span>
+              <button
+                type="button"
+                className="history-finish-button"
+                onClick={() => {
+                  if (window.confirm("Mark this run as finished and add it to Match History? This only updates GRIMOIRE's local ledger.")) {
+                    onFinish();
+                  }
+                }}
+              >
+                Finish & archive
+              </button>
+            </div>
           </div>
           <div className="history-current-meta">
             <strong>{heroLabel(state.currentMatch.hero)}</strong>
