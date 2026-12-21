@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { BridgeStatus, GameStateSnapshot } from "../shared/game-state";
+import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../shared/game-state";
 import type { BazaarCodexState } from "../shared/codex";
 
 contextBridge.exposeInMainWorld("grimoire", {
@@ -21,5 +21,11 @@ contextBridge.exposeInMainWorld("grimoire", {
     const listener = (_event: Electron.IpcRendererEvent, status: BridgeStatus) => callback(status);
     ipcRenderer.on("grimoire:bridge-status", listener);
     return () => ipcRenderer.removeListener("grimoire:bridge-status", listener);
+  },
+  getGameProcessStatus: (): Promise<GameProcessStatus> => ipcRenderer.invoke("grimoire:get-game-process-status"),
+  onGameProcessStatus: (callback: (status: GameProcessStatus) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: GameProcessStatus) => callback(status);
+    ipcRenderer.on("grimoire:game-process-status", listener);
+    return () => ipcRenderer.removeListener("grimoire:game-process-status", listener);
   }
 });
