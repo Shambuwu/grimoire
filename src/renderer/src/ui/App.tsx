@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { GameStateSnapshot, Observed } from "../../../../shared/game-state";
+import type { GameStateSnapshot, Observed } from "../../../shared/game-state";
 
 function display<T>(field: Observed<T> | undefined, fallback = "—"): string {
   return !field || field.availability !== "available" || field.value === null ? fallback : String(field.value);
