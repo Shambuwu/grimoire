@@ -83,6 +83,53 @@ function toggleOverlay(): void {
   else showOverlay();
 }
 
+function getGameAdapterDiagnostics() {
+  const snapshot = bridge.getLatest();
+  const unavailable = "not-observed" as const;
+  if (!snapshot) {
+    return {
+      snapshotAt: null,
+      ageMs: null,
+      adapter: null,
+      gameDetected: false,
+      phase: null,
+      warnings: ["No game snapshot has been received yet."],
+      fields: {
+        hero: unavailable, day: unavailable, gold: unavailable, health: unavailable,
+        maxHealth: unavailable, wins: unavailable, board: unavailable, stash: unavailable, shop: unavailable
+      },
+      itemCounts: { board: null, stash: null, shop: null }
+    };
+  }
+  const parseCount = (field: typeof snapshot.items.board) =>
+    field.availability === "available" ? field.value?.length ?? 0 : null;
+  const parsedAt = Date.parse(snapshot.capturedAt);
+  return {
+    snapshotAt: snapshot.capturedAt,
+    ageMs: Number.isFinite(parsedAt) ? Math.max(0, Date.now() - parsedAt) : null,
+    adapter: snapshot.diagnostics.adapter,
+    gameDetected: snapshot.game.detected,
+    phase: snapshot.game.phase.value,
+    warnings: snapshot.diagnostics.warnings.slice(0, 8),
+    fields: {
+      hero: snapshot.run.hero.availability,
+      day: snapshot.run.day.availability,
+      gold: snapshot.run.gold.availability,
+      health: snapshot.run.health.availability,
+      maxHealth: snapshot.run.maxHealth.availability,
+      wins: snapshot.run.wins.availability,
+      board: snapshot.items.board.availability,
+      stash: snapshot.items.stash.availability,
+      shop: snapshot.items.shop.availability
+    },
+    itemCounts: {
+      board: parseCount(snapshot.items.board),
+      stash: parseCount(snapshot.items.stash),
+      shop: parseCount(snapshot.items.shop)
+    }
+  };
+}
+
 function diagnosticReport(): GrimoireDiagnosticsReport {
   return {
     app: {
@@ -95,6 +142,7 @@ function diagnosticReport(): GrimoireDiagnosticsReport {
     overlay: getOverlayDiagnostics(),
     gameProcess: gameProcessMonitor.getStatus(),
     bridge: bridge.getStatus(),
+    gameAdapter: getGameAdapterDiagnostics(),
     matchRecorder: matchHistory?.getDiagnostics() ?? {
       logAvailable: false,
       lastCheckedAt: null,
