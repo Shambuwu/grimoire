@@ -21,6 +21,7 @@ declare global {
       setOverlayInteractive(interactive: boolean): void;
       getRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
       refreshRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
+      onRecommendationsUpdate(callback: (state: BazaarRecommendationState) => void): () => void;
     };
   }
 }
