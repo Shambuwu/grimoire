@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type {
   BazaarCardContribution,
   BazaarCardRecommendation,
@@ -221,6 +221,58 @@ function rankEvidence(evidence: CardEvidence[], limit = MAX_RECOMMENDATIONS): Ba
   }));
 }
 
+function parseCachedCorpus(value: unknown): BuildCorpus | null {
+  if (
+    !isRecord(value) ||
+    typeof value.generatedAt !== "string" ||
+    typeof value.windowStart !== "string" ||
+    typeof value.windowEnd !== "string" ||
+    !isRecord(value.heroes) ||
+    typeof value.buildCount !== "number"
+  ) return null;
+
+  const generatedAt = !Number.isNaN(Date.parse(value.generatedAt)) ? value.generatedAt : null;
+  const windowStart = readDate(value.windowStart);
+  const windowEnd = readDate(value.windowEnd);
+  if (!generatedAt || !windowStart || !windowEnd) return null;
+
+  const heroes: Record<string, HeroBuilds> = {};
+  let buildCount = 0;
+  for (const [rawHero, rawHeroData] of Object.entries(value.heroes)) {
+    const hero = normalizeHero(rawHero);
+    if (!hero || !isRecord(rawHeroData)) continue;
+    const builds: CorpusBuild[] = [];
+    for (const rawBuild of asArray(rawHeroData.builds)) {
+      if (!isRecord(rawBuild) || !Array.isArray(rawBuild.cardIds) || !isRecord(rawBuild.stats)) continue;
+      const cardIds = rawBuild.cardIds.filter(
+        (id): id is string => typeof id === "string" && GUID_PATTERN.test(id)
+      ).map(normalizeCardId);
+      const stats = rawBuild.stats;
+      const completedRuns = readInt(stats.completedRuns, 1);
+      const tenWinRuns = readInt(stats.tenWinRuns, 1);
+      const tenWinRateBps = readInt(stats.tenWinRateBps, 0, 10000);
+      const score = readInt(stats.score, 0, 1000000);
+      if (
+        cardIds.length === 0 ||
+        completedRuns === null ||
+        tenWinRuns === null ||
+        tenWinRuns > completedRuns ||
+        tenWinRateBps === null ||
+        score === null
+      ) continue;
+      builds.push({
+        cardIds: [...new Set(cardIds)],
+        stats: { completedRuns, tenWinRuns, tenWinRateBps, score }
+      });
+    }
+    heroes[hero] = { builds };
+    buildCount += builds.length;
+  }
+
+  if (buildCount === 0) return null;
+  return { generatedAt, windowStart, windowEnd, heroes, buildCount };
+}
+
 function createEvidence(cardId: string): CardEvidence {
   return {
     cardId,
@@ -380,7 +432,7 @@ export class BazaarRecommendationService {
     this.loading = true;
     this.refreshPromise = this.fetchLatest()
       .then(async (corpus) => {
-        await mkdir(join(this.cachePath, ".."), { recursive: true });
+        await mkdir(dirname(this.cachePath), { recursive: true });
         const cache: DiskCache = {
           schemaVersion: CACHE_SCHEMA,
           cachedAt: Date.now(),
@@ -417,7 +469,7 @@ export class BazaarRecommendationService {
           typeof parsed.cachedAt === "number" &&
           isRecord(parsed.corpus)
         ) {
-          const corpus = parseCorpus(parsed.corpus);
+          const corpus = parseCachedCorpus(parsed.corpus);
           if (corpus) {
             this.corpus = corpus;
             this.cachedAt = parsed.cachedAt;
