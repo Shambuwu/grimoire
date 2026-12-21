@@ -503,10 +503,53 @@ function deriveSynergies(
   return rankEvidence([...byCard.values()]);
 }
 
+function deriveShopPicks(
+  builds: CorpusBuild[],
+  shopIds: string[],
+  boardIds: string[],
+  stashIds: string[],
+  ownedIds: Set<string>
+): BazaarCardRecommendation[] {
+  const offers = uniqueIds(shopIds).filter((id) => !ownedIds.has(id));
+  if (!offers.length || !builds.length) return [];
+
+  const synergyById = new Map(
+    deriveSynergies(builds, boardIds, stashIds, ownedIds).map((item) => [item.cardId, item])
+  );
+  const topById = new Map(
+    deriveTopCards(builds, ownedIds).map((item) => [item.cardId, item])
+  );
+
+  const ranked = offers.flatMap((cardId) => {
+    const evidence = synergyById.get(cardId) ?? topById.get(cardId);
+    if (!evidence) return [];
+    // A direct co-occurrence with the owned build is preferred over hero-level
+    // popularity. The displayed score is then normalized only across offers.
+    const buildFit = synergyById.has(cardId);
+    return [{
+      item: evidence,
+      priority: (buildFit ? 100 : 0) + evidence.score,
+      buildFit
+    }];
+  }).sort((a, b) =>
+    b.priority - a.priority ||
+    b.item.supportingTenWinRuns - a.item.supportingTenWinRuns ||
+    a.item.cardId.localeCompare(b.item.cardId)
+  );
+
+  if (!ranked.length) return [];
+  const maximum = ranked[0].priority || 1;
+  return ranked.slice(0, MAX_RECOMMENDATIONS).map(({ item, priority }) => ({
+    ...item,
+    score: Math.max(1, Math.min(100, Math.round(priority / maximum * 100)))
+  }));
+}
+
 function emptyState(
   hero: string | null,
   boardCardIds: string[],
   stashCardIds: string[],
+  shopCardIds: string[],
   loading: boolean,
   error: string | null
 ): BazaarRecommendationState {
@@ -514,6 +557,8 @@ function emptyState(
     hero,
     boardCardIds,
     stashCardIds,
+    shopCardIds,
+    shopPicks: [],
     synergies: [],
     topCards: [],
     corpusGeneratedAt: null,
@@ -530,7 +575,12 @@ function emptyState(
 export class BazaarRecommendationService {
   private readonly cachePath: string;
   private corpus: BuildCorpus | null = null;
-  private latestQuery: { hero: string | null; boardCardIds: string[]; stashCardIds: string[] } | null = null;
+  private latestQuery: {
+    hero: string | null;
+    boardCardIds: string[];
+    stashCardIds: string[];
+    shopCardIds: string[];
+  } | null = null;
   private listeners = new Set<(state: BazaarRecommendationState) => void>();
   private cachedAt = 0;
   private initialized = false;
@@ -551,13 +601,15 @@ export class BazaarRecommendationService {
   async getRecommendations(
     heroInput: string | null,
     boardInput: string[],
-    stashInput: string[] = []
+    stashInput: string[] = [],
+    shopInput: string[] = []
   ): Promise<BazaarRecommendationState> {
     await this.initialize();
     const query = {
       hero: normalizeHero(heroInput),
       boardCardIds: uniqueIds(boardInput),
-      stashCardIds: uniqueIds(stashInput)
+      stashCardIds: uniqueIds(stashInput),
+      shopCardIds: uniqueIds(shopInput)
     };
     this.latestQuery = query;
     const stale = !this.corpus || Date.now() - this.cachedAt > CACHE_TTL_MS;
@@ -575,12 +627,14 @@ export class BazaarRecommendationService {
     hero: string | null;
     boardCardIds: string[];
     stashCardIds: string[];
+    shopCardIds: string[];
   }): BazaarRecommendationState {
     if (!this.corpus) {
       return emptyState(
         query.hero,
         query.boardCardIds,
         query.stashCardIds,
+        query.shopCardIds,
         this.loading,
         this.lastError ?? "The public ten-win build feed is not available yet."
       );
@@ -592,6 +646,10 @@ export class BazaarRecommendationService {
       hero: query.hero,
       boardCardIds: query.boardCardIds,
       stashCardIds: query.stashCardIds,
+      shopCardIds: query.shopCardIds,
+      shopPicks: deriveShopPicks(
+        heroBuilds, query.shopCardIds, query.boardCardIds, query.stashCardIds, ownedIds
+      ),
       synergies: deriveSynergies(heroBuilds, query.boardCardIds, query.stashCardIds, ownedIds),
       topCards: deriveTopCards(heroBuilds, ownedIds),
       corpusGeneratedAt: this.corpus.generatedAt,
