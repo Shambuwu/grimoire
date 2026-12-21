@@ -58,9 +58,17 @@ export class LocalGameBridge {
   private handleConnection(socket: WebSocket) {
     socket.on("message", raw => {
       try {
-        const message = JSON.parse(raw.toString()) as Partial<GameStateSnapshot> & {
+        const message = JSON.parse(raw.toString()) as {
+          schemaVersion?: number;
+          kind?: string;
           client?: string;
           pluginVersion?: string;
+          sequence?: number;
+          capturedAt?: string;
+          game?: GameStateSnapshot["game"];
+          run?: GameStateSnapshot["run"];
+          items?: GameStateSnapshot["items"];
+          diagnostics?: GameStateSnapshot["diagnostics"];
         };
 
         if (
