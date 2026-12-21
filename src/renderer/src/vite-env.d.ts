@@ -2,6 +2,7 @@
 import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../../shared/game-state";
 import type { BazaarCodexState } from "../../shared/codex";
 import type { MatchHistoryState } from "../../shared/match-history";
+import type { BazaarRecommendationState } from "../../shared/recommendations";
 declare global {
   interface Window {
     grimoire: {
@@ -17,6 +18,8 @@ declare global {
       getMatchHistory(): Promise<MatchHistoryState>;
       refreshMatchHistory(): Promise<MatchHistoryState>;
       onMatchHistoryUpdate(callback: (state: MatchHistoryState) => void): () => void;
+      getRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
+      refreshRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
     };
   }
 }
