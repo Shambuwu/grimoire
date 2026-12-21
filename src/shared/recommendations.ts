@@ -21,6 +21,9 @@ export interface BazaarRecommendationState {
   hero: string | null;
   boardCardIds: string[];
   stashCardIds: string[];
+  shopCardIds: string[];
+  /** Offers currently on the shop surface, ranked against the observed build. */
+  shopPicks: BazaarCardRecommendation[];
   synergies: BazaarCardRecommendation[];
   topCards: BazaarCardRecommendation[];
   corpusGeneratedAt: string | null;
