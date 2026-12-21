@@ -92,10 +92,71 @@ function normalizeCardId(id: string): string {
   return id.toLowerCase();
 }
 
+const EXPECTED_HEROES = [
+  "Dooley", "Jules", "Karnok", "Mak",
+  "Pygmalien", "Stelle", "TheDragons", "Vanessa"
+] as const;
+
+function validateCardIndex(
+  rawIndex: unknown,
+  buildCardRefs: number[][],
+  cardCount: number
+): boolean {
+  if (!Array.isArray(rawIndex)) return false;
+  const parsed = new Map<number, number[]>();
+  let previousCardRef = -1;
+
+  for (const rawPair of rawIndex) {
+    if (!Array.isArray(rawPair) || rawPair.length !== 2) return false;
+    const cardRef = readInt(rawPair[0], 0, cardCount - 1);
+    const rawBuildIds = rawPair[1];
+    if (
+      cardRef === null ||
+      cardRef <= previousCardRef ||
+      !Array.isArray(rawBuildIds) ||
+      rawBuildIds.length === 0
+    ) return false;
+
+    const buildIds: number[] = [];
+    let previousBuildId = -1;
+    for (const rawBuildId of rawBuildIds) {
+      const buildId = readInt(rawBuildId, 0, buildCardRefs.length - 1);
+      if (
+        buildId === null ||
+        buildId <= previousBuildId ||
+        !buildCardRefs[buildId].includes(cardRef)
+      ) return false;
+      buildIds.push(buildId);
+      previousBuildId = buildId;
+    }
+    parsed.set(cardRef, buildIds);
+    previousCardRef = cardRef;
+  }
+
+  const expected = new Map<number, number[]>();
+  for (let buildId = 0; buildId < buildCardRefs.length; buildId++) {
+    for (const cardRef of buildCardRefs[buildId]) {
+      const rows = expected.get(cardRef) ?? [];
+      rows.push(buildId);
+      expected.set(cardRef, rows);
+    }
+  }
+
+  if (expected.size !== parsed.size) return false;
+  for (const [cardRef, expectedBuildIds] of expected) {
+    const actualBuildIds = parsed.get(cardRef);
+    if (!actualBuildIds || actualBuildIds.length !== expectedBuildIds.length) return false;
+    if (actualBuildIds.some((id, index) => id !== expectedBuildIds[index])) return false;
+  }
+  return true;
+}
+
 function parseCorpus(value: unknown): BuildCorpus | null {
   if (!isRecord(value) || value.schema_version !== 2 || value.kind !== "ten_win_builds") return null;
 
-  const generatedAt = typeof value.generated_at === "string" && !Number.isNaN(Date.parse(value.generated_at))
+  const generatedAt = typeof value.generated_at === "string" &&
+    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(value.generated_at) &&
+    !Number.isNaN(Date.parse(value.generated_at))
     ? value.generated_at
     : null;
   const window = isRecord(value.window) ? value.window : null;
@@ -103,6 +164,7 @@ function parseCorpus(value: unknown): BuildCorpus | null {
   const windowEnd = readDate(window?.end);
   const windowDays = readInt(window?.days, 1, 7);
   const cardRows = asArray(value.cards);
+  const enchantmentRows = value.enchantments;
   const schema = isRecord(value.schemas) ? value.schemas : null;
   const heroRows = isRecord(value.heroes) ? value.heroes : null;
 
@@ -112,70 +174,134 @@ function parseCorpus(value: unknown): BuildCorpus | null {
     !windowEnd ||
     !windowDays ||
     windowEnd < windowStart ||
+    Math.round((Date.parse(windowEnd + "T00:00:00Z") - Date.parse(windowStart + "T00:00:00Z")) / 86400000) + 1 !== windowDays ||
     !schema ||
     !heroRows ||
     JSON.stringify(schema.build) !== JSON.stringify(["card_refs", "layout", "stats"]) ||
     JSON.stringify(schema.layout) !== JSON.stringify(["card_ref", "slot", "tier", "enchant_ref", "size"]) ||
     JSON.stringify(schema.stats) !== JSON.stringify([
       "completed_run_count", "ten_win_run_count", "ten_win_rate_bps", "p75_ten_win_final_day", "score"
-    ])
+    ]) ||
+    !Array.isArray(enchantmentRows) ||
+    enchantmentRows.length === 0 ||
+    enchantmentRows[0] !== null ||
+    Object.keys(heroRows).length !== EXPECTED_HEROES.length ||
+    EXPECTED_HEROES.some((hero) => !Object.prototype.hasOwnProperty.call(heroRows, hero))
   ) return null;
 
   const cardIds: string[] = [];
+  const seenCards = new Set<string>();
   for (const id of cardRows) {
     if (typeof id !== "string" || !GUID_PATTERN.test(id)) return null;
-    cardIds.push(normalizeCardId(id));
+    const normalized = normalizeCardId(id);
+    if (seenCards.has(normalized)) return null;
+    seenCards.add(normalized);
+    cardIds.push(normalized);
   }
+  if (cardIds.length === 0) return null;
+
+  const enchantmentNames: string[] = [];
+  const seenEnchantments = new Set<string>();
+  for (let index = 1; index < enchantmentRows.length; index++) {
+    const name = enchantmentRows[index];
+    if (typeof name !== "string" || !name.trim() || seenEnchantments.has(name.trim())) return null;
+    seenEnchantments.add(name.trim());
+    enchantmentNames.push(name.trim());
+  }
+  const enchantmentCount = enchantmentNames.length + 1;
 
   const heroes: Record<string, HeroBuilds> = {};
   let buildCount = 0;
 
-  for (const [rawHero, rawHeroData] of Object.entries(heroRows)) {
-    const hero = normalizeHero(rawHero);
-    if (!hero || !isRecord(rawHeroData)) continue;
+  for (const hero of EXPECTED_HEROES) {
+    const rawHeroData = heroRows[hero];
+    if (
+      !isRecord(rawHeroData) ||
+      !Array.isArray(rawHeroData.builds) ||
+      !Array.isArray(rawHeroData.card_index)
+    ) return null;
 
     const builds: CorpusBuild[] = [];
-    for (const rawBuild of asArray(rawHeroData.builds)) {
-      if (!Array.isArray(rawBuild) || rawBuild.length !== 3) continue;
-      const refs = asArray(rawBuild[0]);
-      const rawStats = asArray(rawBuild[2]);
-      if (rawStats.length !== 5) continue;
+    const buildCardRefs: number[][] = [];
 
-      const resolvedIds: string[] = [];
-      let refsValid = true;
-      for (const ref of refs) {
-        const index = readInt(ref, 0, cardIds.length - 1);
-        if (index === null || !cardIds[index]) {
-          refsValid = false;
-          break;
-        }
-        resolvedIds.push(cardIds[index]);
+    for (const rawBuild of rawHeroData.builds) {
+      if (!Array.isArray(rawBuild) || rawBuild.length !== 3) return null;
+      const rawRefs = rawBuild[0];
+      const layoutRows = rawBuild[1];
+      const rawStats = rawBuild[2];
+      if (
+        !Array.isArray(rawRefs) ||
+        rawRefs.length === 0 ||
+        !Array.isArray(layoutRows) ||
+        layoutRows.length === 0 ||
+        !Array.isArray(rawStats) ||
+        rawStats.length !== 5
+      ) return null;
+
+      const refs: number[] = [];
+      let previousCardRef = -1;
+      for (const rawRef of rawRefs) {
+        const cardRef = readInt(rawRef, 0, cardIds.length - 1);
+        if (cardRef === null || cardRef < previousCardRef) return null;
+        refs.push(cardRef);
+        previousCardRef = cardRef;
       }
-      if (!refsValid || resolvedIds.length === 0) continue;
+
+      const occupied = Array.from({ length: 10 }, () => false);
+      const layoutRefs: number[] = [];
+      for (const rawLayout of layoutRows) {
+        if (!Array.isArray(rawLayout) || rawLayout.length !== 5) return null;
+        const cardRef = readInt(rawLayout[0], 0, cardIds.length - 1);
+        const slot = readInt(rawLayout[1], 0, 9);
+        const tier = readInt(rawLayout[2], 1, 5);
+        const enchantRef = readInt(rawLayout[3], 0, enchantmentCount - 1);
+        const size = readInt(rawLayout[4], 1, 3);
+        if (
+          cardRef === null ||
+          slot === null ||
+          tier === null ||
+          enchantRef === null ||
+          size === null ||
+          slot + size > 10
+        ) return null;
+        for (let socket = slot; socket < slot + size; socket++) {
+          if (occupied[socket]) return null;
+          occupied[socket] = true;
+        }
+        layoutRefs.push(cardRef);
+      }
+      if (!occupied.every(Boolean)) return null;
+      const sortedLayoutRefs = [...layoutRefs].sort((a, b) => a - b);
+      if (refs.length !== sortedLayoutRefs.length || refs.some((ref, index) => ref !== sortedLayoutRefs[index])) return null;
 
       const completedRuns = readInt(rawStats[0], 1);
       const tenWinRuns = readInt(rawStats[1], 1);
       const tenWinRateBps = readInt(rawStats[2], 0, 10000);
+      const p75TenWinFinalDay = rawStats[3] === null ? null : readInt(rawStats[3], 0);
       const score = readInt(rawStats[4], 0, 1000000);
       if (
         completedRuns === null ||
         tenWinRuns === null ||
         tenWinRuns > completedRuns ||
         tenWinRateBps === null ||
+        (rawStats[3] !== null && p75TenWinFinalDay === null) ||
         score === null
-      ) continue;
+      ) return null;
 
+      const uniqueRefs = [...new Set(refs)].sort((a, b) => a - b);
+      buildCardRefs.push(uniqueRefs);
       builds.push({
-        cardIds: [...new Set(resolvedIds)],
+        cardIds: uniqueRefs.map((ref) => cardIds[ref]),
         stats: { completedRuns, tenWinRuns, tenWinRateBps, score }
       });
     }
 
+    if (!validateCardIndex(rawHeroData.card_index, buildCardRefs, cardIds.length)) return null;
     heroes[hero] = { builds };
     buildCount += builds.length;
   }
 
-  if (Object.keys(heroes).length === 0 || buildCount === 0) return null;
+  if (buildCount === 0) return null;
   return { generatedAt, windowStart, windowEnd, heroes, buildCount };
 }
 
