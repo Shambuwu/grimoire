@@ -1,22 +1,37 @@
 # GRIMOIRE game plugin
 
-BepInEx/Harmony integration boundary for GRIMOIRE.
+BepInEx 5 plugin that reads the current The Bazaar runtime state and publishes snapshots to the GRIMOIRE desktop application.
 
-## Status
+## Requirements
 
-Scaffold only. No game methods are patched yet. Inspect the installed game's managed assemblies and confirm exact target types, method signatures, lifecycle, and data ownership before adding Harmony patches. Keep version-sensitive reflection and Harmony code inside adapter classes.
+- BepInEx 5.4.21 or newer
+- .NET 8 SDK to build
+- The Bazaar's Unity Mono runtime and managed game assemblies loaded by the game
 
-## Target assumptions
+## What it reads
 
-This project currently assumes BepInEx 5 and .NET Standard 2.1. Confirm the actual mod loader and framework used by the current Bazaar build before treating these references as final.
+The adapter resolves the current game types at runtime and reads them on Unity's main thread:
 
-Set MSBuild properties to the locations on your machine:
+- `TheBazaar.Data` active run, current state, and combat status
+- Player hero, day, victories, health, max health, and gold
+- Player hand and stash through the game's card-container enumeration
+- Current shop/selection entries through the game's entity table
+- Item template IDs, instance IDs, sizes, tiers, enchantments, and sockets
 
-- `BepInExPath`: directory containing `BepInEx.dll`
-- `HarmonyPath`: directory containing `0Harmony.dll`
+The adapter publishes a complete versioned `GameStateSnapshot` every 500 ms. The payload follows `src/shared/game-state.ts`. If a member is absent or not readable, that field is marked `unavailable` or `not-observed`; values are not substituted with guesses.
+
+The plugin uses reflection rather than compile-time game assembly references. This keeps the repository buildable without redistributing proprietary game binaries, but it means runtime member names can change after a game update. Check the bridge snapshot timestamp and adapter warnings in GRIMOIRE Diagnostics after updating The Bazaar.
+
+## Bridge
+
+The plugin connects only to `ws://127.0.0.1:47631`. It sends a versioned hello message and then the latest snapshot. It does not transmit launcher credentials, account secrets, or game snapshots to a remote endpoint.
+
+## Build
 
 ```powershell
-dotnet build .\Grimoire.Plugin.csproj -p:BepInExPath="C:\Games\TheBazaar\BepInEx\core" -p:HarmonyPath="C:\Games\TheBazaar\BepInEx\core"
+dotnet build .\Grimoire.Plugin.csproj --configuration Release
 ```
 
-The build produces `Grimoire.Plugin.dll` in `bin/Debug/netstandard2.1`. The plugin connects to `ws://127.0.0.1:47631` and sends versioned JSON messages. Do not send launcher credentials or account secrets through this bridge.
+Output: `bin/Release/netstandard2.1/Grimoire.Plugin.dll`.
+
+The desktop installer bundles this DLL. In GRIMOIRE, use **Settings → The Bazaar game plugin → Install / update game plugin** and select the game folder containing `TheBazaar.exe`. The plugin is copied into `BepInEx/plugins/GRIMOIRE`. Restart The Bazaar after installing or updating it.
