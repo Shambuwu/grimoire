@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../../shared/game-state";
 import type { BazaarCodexState } from "../../shared/codex";
+import type { MatchHistoryState } from "../../shared/match-history";
 declare global {
   interface Window {
     grimoire: {
@@ -13,6 +14,9 @@ declare global {
       onBridgeStatus(callback: (status: BridgeStatus) => void): () => void;
       getGameProcessStatus(): Promise<GameProcessStatus>;
       onGameProcessStatus(callback: (status: GameProcessStatus) => void): () => void;
+      getMatchHistory(): Promise<MatchHistoryState>;
+      refreshMatchHistory(): Promise<MatchHistoryState>;
+      onMatchHistoryUpdate(callback: (state: MatchHistoryState) => void): () => void;
     };
   }
 }
