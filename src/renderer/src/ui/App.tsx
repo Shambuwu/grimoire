@@ -6,6 +6,7 @@ import type { BazaarRecommendationState } from "../../../shared/recommendations"
 import CodexView from "./CodexView";
 import HistoryView from "./HistoryView";
 import OverlayRecommendations from "./OverlayRecommendations";
+import DiagnosticsPanel from "./DiagnosticsPanel";
 
 type Section = "home" | "codex" | "history" | "settings";
 type Preferences = { ambientMotion: boolean; compactCards: boolean };
@@ -246,6 +247,17 @@ export default function App() {
     });
   }
 
+  function finishMatchHistory() {
+    window.grimoire.finishCurrentMatch().then((result) => {
+      if (result) setMatchHistoryState(result);
+    }).catch((error: unknown) => {
+      setMatchHistoryState((current) => ({
+        ...current,
+        error: error instanceof Error ? error.message : String(error)
+      }));
+    });
+  }
+
   function refreshRecommendations() {
     setRecommendationState((current) => ({ ...current, loading: true }));
     window.grimoire.refreshRecommendations(
@@ -444,7 +456,12 @@ export default function App() {
         )}
 
         {activeSection === "history" && (
-          <HistoryView state={matchHistoryState} catalog={codexState.data} onRefresh={refreshMatchHistory} />
+          <HistoryView
+            state={matchHistoryState}
+            catalog={codexState.data}
+            onRefresh={refreshMatchHistory}
+            onFinish={finishMatchHistory}
+          />
         )}
 
 
@@ -472,9 +489,10 @@ export default function App() {
               </section>
               <section className="settings-card shortcut-card">
                 <span className="panel-kicker">QUICK ACCESS</span><h3>Overlay shortcut</h3>
-                <p>Show or hide the floating GRIMOIRE overlay while you play.</p>
+                <p>Show or hide the floating GRIMOIRE overlay while you play. The shortcut is selected automatically from available key combinations. Settings also has a manual Show/Hide control.</p>
                 <div className="shortcut-key"><kbd>CTRL</kbd><b>+</b><kbd>SHIFT</kbd><b>+</b><kbd>G</kbd></div>
               </section>
+              <DiagnosticsPanel />
             </div>
           </section>
         )}
