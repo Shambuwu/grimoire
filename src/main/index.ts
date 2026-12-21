@@ -18,6 +18,7 @@ let recommendations: BazaarRecommendationService | null = null;
 let codex: CodexService | null = null;
 let overlayShortcut: string | null = null;
 let overlayShortcutRegistered = false;
+let overlayForegroundActive: boolean | null = null;
 
 const OVERLAY_SHORTCUTS = [
   "Control+Shift+G",
@@ -39,6 +40,10 @@ function getOverlayDiagnostics(): OverlayRuntimeDiagnostics {
 
 function showOverlay(): void {
   if (!overlay || overlay.isDestroyed()) return;
+  if (!gameProcessMonitor.getStatus().foreground) {
+    hideOverlay();
+    return;
+  }
   overlay.setIgnoreMouseEvents(true, { forward: true });
   overlay.setAlwaysOnTop(true, "screen-saver");
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -52,6 +57,10 @@ function hideOverlay(): void {
 }
 
 function toggleOverlay(): void {
+  if (!gameProcessMonitor.getStatus().foreground) {
+    hideOverlay();
+    return;
+  }
   if (overlay?.isVisible()) hideOverlay();
   else showOverlay();
 }
@@ -139,8 +148,7 @@ function createWindows() {
   overlay.setIgnoreMouseEvents(true, { forward: true });
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   overlay.webContents.once("did-finish-load", () => {
-    showOverlay();
-    console.info("[overlay] renderer loaded and overlay shown");
+    console.info("[overlay] renderer loaded; waiting for The Bazaar to become the foreground application");
   });
   overlay.webContents.on("did-fail-load", (_event, code, description) => {
     console.error("[overlay] renderer failed to load", { code, description });
@@ -164,7 +172,6 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createWindows();
   bridge.start();
-  gameProcessMonitor.start();
   matchHistory = new MatchHistoryService(app.getPath("userData"));
   matchHistory.start();
   recommendations = new BazaarRecommendationService(app.getPath("userData"));
@@ -233,7 +240,19 @@ app.whenReady().then(() => {
   gameProcessMonitor.subscribe(status => {
     dashboard?.webContents.send("grimoire:game-process-status", status);
     overlay?.webContents.send("grimoire:game-process-status", status);
+
+    if (overlayForegroundActive !== status.foreground) {
+      overlayForegroundActive = status.foreground;
+      if (status.foreground) {
+        console.info("[overlay] The Bazaar is foreground; showing card recommendations");
+        showOverlay();
+      } else {
+        console.info("[overlay] The Bazaar is not foreground; hiding overlay");
+        hideOverlay();
+      }
+    }
   });
+  gameProcessMonitor.start();
 
   matchHistory.subscribe(state => {
     dashboard?.webContents.send("grimoire:match-history", state);
