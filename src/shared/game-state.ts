@@ -38,3 +38,11 @@ export interface BridgeStatus {
   connectedAt: string | null;
   lastSnapshotAt: string | null;
 }
+
+export interface GameProcessStatus {
+  supported: boolean;
+  running: boolean;
+  processName: string | null;
+  checkedAt: string | null;
+  error: string | null;
+}
