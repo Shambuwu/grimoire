@@ -514,10 +514,10 @@ function deriveShopPicks(
   if (!offers.length || !builds.length) return [];
 
   const synergyById = new Map(
-    deriveSynergies(builds, boardIds, stashIds, ownedIds).map((item) => [item.cardId, item])
+    deriveSynergies(builds, boardIds, stashIds, ownedIds).map((item) => [item.cardId, item] as const)
   );
   const topById = new Map(
-    deriveTopCards(builds, ownedIds).map((item) => [item.cardId, item])
+    deriveTopCards(builds, ownedIds).map((item) => [item.cardId, item] as const)
   );
 
   const ranked = offers.flatMap((cardId) => {
