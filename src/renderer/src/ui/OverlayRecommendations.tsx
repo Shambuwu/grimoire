@@ -213,7 +213,7 @@ function DetailCard({
         </div>
       ) : (
         <p className="advisor-detail-explainer">
-          This item appears frequently in the latest successful ten-win builds for this hero. Its support score is relative to the other cards in this list, not a prediction that taking it will win.
+          This item is common in the latest successful ten-win build samples for this hero. The displayed ten-win rate belongs to those supporting build samples, not to the card itself and not to the act of picking it.
         </p>
       )}
     </section>
@@ -249,10 +249,7 @@ export default function OverlayRecommendations({
   const activeItem = active
     ? (active.section === "synergy" ? synergies : topCards).find((item) => item.cardId === active.id) ?? null
     : null;
-  const layoutKey = [
-    ...synergies.map((item) => `s:${item.cardId}:${item.score}`),
-    ...topCards.map((item) => `t:${item.cardId}:${item.score}`)
-  ].join("|");
+
 
   function setHovered(id: string, section: "synergy" | "top") {
     setActive({ id, section });
