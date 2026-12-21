@@ -165,6 +165,12 @@ function diagnosticReport(): GrimoireDiagnosticsReport {
 }
 
 async function installGamePlugin(): Promise<{ status: "installed" | "cancelled" | "error"; message: string }> {
+  if (gameProcessMonitor.getStatus().running) {
+    return {
+      status: "error",
+      message: "Close The Bazaar completely before installing or updating the plugin."
+    };
+  }
   const selection = await dialog.showOpenDialog(dashboard ?? undefined, {
     title: "Select The Bazaar installation folder",
     buttonLabel: "Select game folder",
@@ -175,6 +181,19 @@ async function installGamePlugin(): Promise<{ status: "installed" | "cancelled" 
   }
 
   const gamePath = selection.filePaths[0];
+  const gameExecutables = [
+    join(gamePath, "TheBazaar.exe"),
+    join(gamePath, "TheBazaarWin64Shipping.exe")
+  ];
+  try {
+    await Promise.any(gameExecutables.map((candidate) => access(candidate)));
+  } catch {
+    return {
+      status: "error",
+      message: "Select the game installation folder containing TheBazaar.exe."
+    };
+  }
+
   const bepinexCore = join(gamePath, "BepInEx", "core", "BepInEx.dll");
   const harmony = join(gamePath, "BepInEx", "core", "0Harmony.dll");
   try {
