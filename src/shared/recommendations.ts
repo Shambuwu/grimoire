@@ -16,6 +16,7 @@ export interface BazaarCardRecommendation {
 export interface BazaarRecommendationState {
   hero: string | null;
   boardCardIds: string[];
+  stashCardIds: string[];
   synergies: BazaarCardRecommendation[];
   topCards: BazaarCardRecommendation[];
   corpusGeneratedAt: string | null;
