@@ -62,7 +62,7 @@ function RecommendationRow({
 }: {
   item: BazaarCardRecommendation;
   index: number;
-  section: "synergy" | "top";
+  section: "synergy" | "top" | "shop" | "shop";
   catalog: BazaarCodexSnapshot | null;
   active: boolean;
   onHover: () => void;
@@ -87,12 +87,14 @@ function RecommendationRow({
         <small>
           {section === "synergy"
             ? `WITH YOUR BUILD · ${rateText(item.tenWinRateBps)} TEN-WIN RATE`
-            : `${rateText(item.tenWinRateBps)} TEN-WIN RATE · ${numberText(item.supportingTenWinRuns)} RUNS`}
+            : section === "shop"
+              ? `${item.contributions.length ? "BUILD MATCH" : "HERO SUPPORT"} · ${rateText(item.tenWinRateBps)} TEN-WIN RATE`
+              : `${rateText(item.tenWinRateBps)} TEN-WIN RATE · ${numberText(item.supportingTenWinRuns)} RUNS`}
         </small>
       </span>
-      <span className={"advisor-score " + (section === "synergy" ? "synergy" : "top")}>
+      <span className={"advisor-score " + (section === "synergy" || (section === "shop" && item.contributions.length > 0) ? "synergy" : "top")}>
         <b>{item.score}</b>
-        <small>{section === "synergy" ? "FIT" : "SUPPORT"}</small>
+        <small>{section === "synergy" || section === "shop" ? "FIT" : "SUPPORT"}</small>
       </span>
     </button>
   );
@@ -138,7 +140,7 @@ function DetailCard({
   onContributionHover
 }: {
   item: BazaarCardRecommendation;
-  section: "synergy" | "top";
+  section: "synergy" | "top" | "shop" | "shop";
   catalog: BazaarCodexSnapshot | null;
   activeContribution: string | null;
   onContributionHover: (cardId: string) => void;
@@ -156,8 +158,8 @@ function DetailCard({
   return (
     <section className="advisor-detail-card">
       <div className="advisor-detail-heading">
-        <span className="section-kicker">{section === "synergy" ? "BUILD SYNERGY" : "TOP CARD"}</span>
-        <span className={"advisor-detail-score " + section}>{item.score} <small>{section === "synergy" ? "FIT" : "SUPPORT"}</small></span>
+        <span className="section-kicker">{section === "synergy" ? "BUILD SYNERGY" : section === "shop" ? "CURRENT OFFER" : "TOP CARD"}</span>
+        <span className={"advisor-detail-score " + (section === "synergy" || (section === "shop" && item.contributions.length > 0) ? "synergy" : "top")}>{item.score} <small>{section === "top" ? "SUPPORT" : "FIT"}</small></span>
       </div>
       <div className="advisor-detail-art">
         {image ? <img src={image} alt={cardName(item.cardId, catalog)} /> : <span>✧</span>}
@@ -178,7 +180,7 @@ function DetailCard({
         <div><small>10-WIN RUNS</small><strong>{numberText(item.supportingTenWinRuns)}</strong></div>
         <div><small>BUILD SAMPLES</small><strong>{numberText(item.supportingBuilds)}</strong></div>
       </div>
-      {section === "synergy" ? (
+      {(section === "synergy" || (section === "shop" && item.contributions.length > 0)) ? (
         <div className="advisor-contributions">
           <div className="advisor-contributions-heading">
             <strong>FOUND WITH YOUR BUILD</strong>
@@ -213,7 +215,9 @@ function DetailCard({
         </div>
       ) : (
         <p className="advisor-detail-explainer">
-          This item is common in the latest successful ten-win build samples for this hero. The displayed ten-win rate belongs to those supporting build samples, not to the card itself and not to the act of picking it.
+          {section === "shop"
+            ? "This offer appears in successful ten-win builds for this hero. The observed owned items did not provide a direct co-occurrence match, so this is hero-level support rather than a claimed synergy."
+            : "This item is common in the latest successful ten-win build samples for this hero. The displayed ten-win rate belongs to those supporting build samples, not to the card itself and not to the act of picking it."}
         </p>
       )}
     </section>
@@ -230,7 +234,7 @@ export default function OverlayRecommendations({
   onRefresh: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const [active, setActive] = useState<{ id: string; section: "synergy" | "top" } | null>(null);
+  const [active, setActive] = useState<{ id: string; section: "synergy" | "top" | "shop" | "shop" } | null>(null);
   const [activeContribution, setActiveContribution] = useState<string | null>(null);
   const [panelHeight, setPanelHeight] = useState(initialHeight);
   const [detailOffset, setDetailOffset] = useState(0);
@@ -244,14 +248,20 @@ export default function OverlayRecommendations({
   const topCards = useMemo(() => state.topCards.filter((item) =>
     !!item && typeof item.cardId === "string" && Number.isFinite(item.score)
   ), [state.topCards]);
+  const shopPicks = useMemo(() => state.shopPicks.filter((item) =>
+    !!item && typeof item.cardId === "string" && Number.isFinite(item.score)
+  ), [state.shopPicks]);
 
   const activeSection = active?.section ?? null;
   const activeItem = active
-    ? (active.section === "synergy" ? synergies : topCards).find((item) => item.cardId === active.id) ?? null
+    ? (active.section === "synergy"
+      ? synergies
+      : active.section === "shop" ? shopPicks : topCards
+    ).find((item) => item.cardId === active.id) ?? null
     : null;
 
 
-  function setHovered(id: string, section: "synergy" | "top") {
+  function setHovered(id: string, section: "synergy" | "top" | "shop" | "shop") {
     setActive({ id, section });
     setActiveContribution(null);
     const row = rowRefs.current.get(section + ":" + id);
@@ -300,7 +310,7 @@ export default function OverlayRecommendations({
     window.grimoire.setOverlayInteractive(pointerStillInside);
   }
 
-  if (!state.loading && !state.error && !state.hero && !synergies.length && !topCards.length) {
+  if (!state.loading && !state.error && !state.hero && !shopPicks.length && !synergies.length && !topCards.length) {
     return (
       <aside className="overlay-advisor-panel waiting">
         <div className="overlay-advisor-header">
@@ -350,7 +360,7 @@ export default function OverlayRecommendations({
             <small>{state.hero ? state.hero.toUpperCase() : "WAITING FOR HERO"}</small>
           </div>
           <div className="overlay-advisor-header-actions">
-            <span className="overlay-advisor-count">{state.loading ? "…" : synergies.length + topCards.length}</span>
+            <span className="overlay-advisor-count">{state.loading ? "…" : shopPicks.length + synergies.length + topCards.length}</span>
             <button type="button" className="advisor-icon-button" onClick={onRefresh} title="Refresh build data" aria-label="Refresh build data">↻</button>
             <button
               type="button"
@@ -379,6 +389,41 @@ export default function OverlayRecommendations({
             {state.loading && !state.corpusGeneratedAt ? (
               <div className="advisor-empty">Loading Bazaar build data…</div>
             ) : null}
+            {state.shopCardIds.length > 0 ? (
+              <section className="advisor-category">
+                <div className="advisor-category-heading">
+                  <strong>CURRENT OFFERS</strong>
+                  <small>Ranked against this hero and the observed build</small>
+                </div>
+                {shopPicks.length ? (
+                  <div className="advisor-recommendation-list">
+                    {shopPicks.map((item, index) => (
+                      <RecommendationRow
+                        key={item.cardId}
+                        item={item}
+                        index={index}
+                        section="shop"
+                        catalog={catalog}
+                        active={active?.id === item.cardId && active.section === "shop"}
+                        register={(node) => {
+                          const key = "shop:" + item.cardId;
+                          if (node) rowRefs.current.set(key, node);
+                          else rowRefs.current.delete(key);
+                        }}
+                        onHover={() => setHovered(item.cardId, "shop")}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="advisor-empty">
+                    {state.hero
+                      ? "No current offers have enough matching build evidence."
+                      : "Waiting for hero data to rank current offers."}
+                  </div>
+                )}
+              </section>
+            ) : null}
+
             <section className="advisor-category">
               <div className="advisor-category-heading">
                 <strong>SYNERGIES THIS RUN</strong>
