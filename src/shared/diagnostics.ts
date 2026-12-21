@@ -1,4 +1,4 @@
-import type { BridgeStatus, GameProcessStatus } from "./game-state";
+import type { BridgeStatus, FieldAvailability, GameProcessStatus } from "./game-state";
 import type { MatchRecordStatus } from "./match-history";
 
 export type GrimoireLogLevel = "info" | "warn" | "error";
@@ -36,6 +36,31 @@ export interface OverlayRuntimeDiagnostics {
   alwaysOnTop: boolean;
 }
 
+export interface GameAdapterDiagnostics {
+  snapshotAt: string | null;
+  ageMs: number | null;
+  adapter: string | null;
+  gameDetected: boolean;
+  phase: string | null;
+  warnings: string[];
+  fields: {
+    hero: FieldAvailability;
+    day: FieldAvailability;
+    gold: FieldAvailability;
+    health: FieldAvailability;
+    maxHealth: FieldAvailability;
+    wins: FieldAvailability;
+    board: FieldAvailability;
+    stash: FieldAvailability;
+    shop: FieldAvailability;
+  };
+  itemCounts: {
+    board: number | null;
+    stash: number | null;
+    shop: number | null;
+  };
+}
+
 export interface GrimoireDiagnosticsReport {
   app: {
     name: "GRIMOIRE";
@@ -47,6 +72,7 @@ export interface GrimoireDiagnosticsReport {
   overlay: OverlayRuntimeDiagnostics;
   gameProcess: GameProcessStatus;
   bridge: BridgeStatus;
+  gameAdapter: GameAdapterDiagnostics;
   matchRecorder: MatchRecorderDiagnostics;
   recentLogs: GrimoireLogLine[];
 }
