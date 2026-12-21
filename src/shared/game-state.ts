@@ -42,7 +42,10 @@ export interface BridgeStatus {
 export interface GameProcessStatus {
   supported: boolean;
   running: boolean;
+  /** True only while a The Bazaar game window is the foreground application. */
+  foreground: boolean;
   processName: string | null;
   checkedAt: string | null;
   error: string | null;
+  foregroundError: string | null;
 }
