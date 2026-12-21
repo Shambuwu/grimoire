@@ -1,5 +1,6 @@
 export type MatchRecordStatus = "in-progress" | "finished" | "interrupted";
 export type MatchObservedFrom = "start" | "mid-match";
+export type MatchFinishSource = "log-marker" | "manual";
 
 export interface MatchBoardItem {
   instanceId: string;
@@ -16,6 +17,7 @@ export interface MatchRecord {
   observedFrom: MatchObservedFrom;
   startedAt: string | null;
   endedAt: string | null;
+  finishSource?: MatchFinishSource;
   lastSeenAt: string;
   hero: string | null;
   rank: number | null;
