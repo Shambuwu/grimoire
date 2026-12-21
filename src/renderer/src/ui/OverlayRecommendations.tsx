@@ -265,6 +265,7 @@ export default function OverlayRecommendations({
 
   function startResize(event: PointerEvent<HTMLButtonElement>) {
     event.preventDefault();
+    window.grimoire.setOverlayInteractive(true);
     resizeRef.current = { y: event.clientY, height: panelHeight, pointerId: event.pointerId };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -288,6 +289,7 @@ export default function OverlayRecommendations({
     } catch {
       // The visible resize still applies for this session.
     }
+    window.grimoire.setOverlayInteractive(false);
   }
 
   if (!state.loading && !state.error && !state.hero && !synergies.length && !topCards.length) {
@@ -310,6 +312,7 @@ export default function OverlayRecommendations({
       className="overlay-advisor-stage"
       onMouseEnter={() => window.grimoire.setOverlayInteractive(true)}
       onMouseLeave={() => {
+        if (resizeRef.current) return;
         setActive(null);
         setActiveContribution(null);
         window.grimoire.setOverlayInteractive(false);
