@@ -3,6 +3,7 @@ import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../../s
 import type { BazaarCodexState } from "../../shared/codex";
 import type { MatchHistoryState } from "../../shared/match-history";
 import type { BazaarRecommendationState } from "../../shared/recommendations";
+import type { GrimoireDiagnosticsReport, GrimoireLogLine, OverlayRuntimeDiagnostics } from "../../shared/diagnostics";
 declare global {
   interface Window {
     grimoire: {
@@ -17,7 +18,14 @@ declare global {
       onGameProcessStatus(callback: (status: GameProcessStatus) => void): () => void;
       getMatchHistory(): Promise<MatchHistoryState>;
       refreshMatchHistory(): Promise<MatchHistoryState>;
+      finishCurrentMatch(): Promise<MatchHistoryState | null>;
       onMatchHistoryUpdate(callback: (state: MatchHistoryState) => void): () => void;
+      getDiagnostics(): Promise<GrimoireDiagnosticsReport>;
+      getLogs(): Promise<GrimoireLogLine[]>;
+      getOverlayStatus(): Promise<OverlayRuntimeDiagnostics>;
+      showOverlay(): Promise<OverlayRuntimeDiagnostics>;
+      hideOverlay(): Promise<OverlayRuntimeDiagnostics>;
+      onLog(callback: (line: GrimoireLogLine) => void): () => void;
       setOverlayInteractive(interactive: boolean): void;
       getRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
       refreshRecommendations(hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null>;
