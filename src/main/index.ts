@@ -282,21 +282,21 @@ app.whenReady().then(() => {
     if (event.sender !== overlay?.webContents) return;
     overlay?.setIgnoreMouseEvents(interactive !== true, { forward: true });
   });
-  ipcMain.handle("grimoire:get-recommendations", (_event, hero: unknown, board: unknown, stash: unknown) => {
+  ipcMain.handle("grimoire:get-recommendations", (_event, hero: unknown, board: unknown, stash: unknown, shop: unknown) => {
     const safeHero = typeof hero === "string" ? hero : null;
     const safeIds = (value: unknown) => Array.isArray(value)
       ? value.filter((id): id is string => typeof id === "string").slice(0, 40)
       : [];
-    return recommendations?.getRecommendations(safeHero, safeIds(board), safeIds(stash));
+    return recommendations?.getRecommendations(safeHero, safeIds(board), safeIds(stash), safeIds(shop));
   });
-  ipcMain.handle("grimoire:refresh-recommendations", async (_event, hero: unknown, board: unknown, stash: unknown) => {
+  ipcMain.handle("grimoire:refresh-recommendations", async (_event, hero: unknown, board: unknown, stash: unknown, shop: unknown) => {
     const safeHero = typeof hero === "string" ? hero : null;
     const safeIds = (value: unknown) => Array.isArray(value)
       ? value.filter((id): id is string => typeof id === "string").slice(0, 40)
       : [];
     if (!recommendations) return null;
     await recommendations.refresh();
-    return recommendations.getRecommendations(safeHero, safeIds(board), safeIds(stash));
+    return recommendations.getRecommendations(safeHero, safeIds(board), safeIds(stash), safeIds(shop));
   });
 
   bridge.subscribe(snapshot => {
