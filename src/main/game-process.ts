@@ -7,22 +7,35 @@ const GAME_PROCESS_NAMES = new Set([
   "thebazaarwin64shipping"
 ]);
 
-const FOREGROUND_PROCESS_SCRIPT = String.raw`
+const FOREGROUND_PROCESS_SCRIPT = String.raw\`
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 public static class GrimoireForegroundProbe
 {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
-    public static string GetForegroundProcessName()
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out RECT rect);
+
+    public static string GetForegroundWindowSnapshot()
     {
         IntPtr window = GetForegroundWindow();
         if (window == IntPtr.Zero) return "";
@@ -31,7 +44,16 @@ public static class GrimoireForegroundProbe
         if (processId == 0) return "";
         try
         {
-            return Process.GetProcessById((int)processId).ProcessName;
+            string name = Process.GetProcessById((int)processId).ProcessName;
+            RECT rect;
+            if (!GetWindowRect(window, out rect)) return name;
+            int width = Math.Max(0, rect.Right - rect.Left);
+            int height = Math.Max(0, rect.Bottom - rect.Top);
+            return string.Join("|", name,
+                rect.Left.ToString(CultureInfo.InvariantCulture),
+                rect.Top.ToString(CultureInfo.InvariantCulture),
+                width.ToString(CultureInfo.InvariantCulture),
+                height.ToString(CultureInfo.InvariantCulture));
         }
         catch
         {
@@ -43,7 +65,7 @@ public static class GrimoireForegroundProbe
 
 while ($true) {
     try {
-        [Console]::Out.WriteLine([GrimoireForegroundProbe]::GetForegroundProcessName())
+        [Console]::Out.WriteLine([GrimoireForegroundProbe]::GetForegroundWindowSnapshot())
     }
     catch {
         [Console]::Out.WriteLine('')
@@ -51,7 +73,7 @@ while ($true) {
     [Console]::Out.Flush()
     Start-Sleep -Milliseconds 350
 }
-`;
+\`;
 
 function normalizeProcessName(value: string): string {
   return value
@@ -90,6 +112,7 @@ export class GameProcessMonitor {
     supported: process.platform === "win32",
     running: false,
     foreground: false,
+    windowBounds: null,
     processName: null,
     checkedAt: null,
     error: null,
@@ -130,12 +153,23 @@ export class GameProcessMonitor {
     this.listeners.forEach(listener => listener(status));
   }
 
-  private setForeground(foreground: boolean, foregroundError = this.status.foregroundError) {
+  private setForeground(
+    foreground: boolean,
+    foregroundError = this.status.foregroundError,
+    windowBounds: GameProcessStatus["windowBounds"] = foreground ? this.status.windowBounds : null
+  ) {
+    const previous = this.status.windowBounds;
+    const sameBounds = previous === windowBounds || (
+      previous != null && windowBounds != null &&
+      previous.x === windowBounds.x && previous.y === windowBounds.y &&
+      previous.width === windowBounds.width && previous.height === windowBounds.height
+    );
     if (
       this.status.foreground === foreground &&
-      this.status.foregroundError === foregroundError
+      this.status.foregroundError === foregroundError &&
+      sameBounds
     ) return;
-    this.status = { ...this.status, foreground, foregroundError };
+    this.status = { ...this.status, foreground, foregroundError, windowBounds };
     this.publish();
   }
 
@@ -160,7 +194,17 @@ export class GameProcessMonitor {
     this.foregroundLines = lines;
     lines.on("line", (line) => {
       if (this.foregroundWatcher !== watcher) return;
-      this.setForeground(GAME_PROCESS_NAMES.has(normalizeProcessName(line.trim())), null);
+      const parts = line.trim().split("|");
+      const processName = parts[0] ?? "";
+      const foreground = GAME_PROCESS_NAMES.has(normalizeProcessName(processName));
+      let windowBounds: GameProcessStatus["windowBounds"] = null;
+      if (foreground && parts.length === 5) {
+        const [x, y, width, height] = parts.slice(1).map(Number);
+        if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) {
+          windowBounds = { x, y, width, height };
+        }
+      }
+      this.setForeground(foreground, null, windowBounds);
     });
 
     watcher.on("error", (error) => {
