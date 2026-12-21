@@ -107,6 +107,7 @@ export default function DiagnosticsPanel() {
   const overlay = report?.overlay;
   const gameProcess = report?.gameProcess;
   const bridge = report?.bridge;
+  const adapter = report?.gameAdapter;
   const recorder = report?.matchRecorder;
   const latestLogs = logs.slice(-28).reverse();
 
@@ -154,11 +155,51 @@ export default function DiagnosticsPanel() {
         </div>
         <div>
           <small>GAME PLUGIN</small>
-          <strong className={bridge?.lastSnapshotAt ? "ok" : "warn"}>
-            {!bridge?.pluginConnected ? "NOT CONNECTED" : bridge.lastSnapshotAt ? "LIVE SNAPSHOTS" : "NO SNAPSHOTS"}
+          <strong className={adapter?.ageMs != null && adapter.ageMs < 5000 ? "ok" : "warn"}>
+            {!bridge?.pluginConnected ? "NOT CONNECTED" : adapter?.ageMs == null ? "NO SNAPSHOTS" : adapter.ageMs < 5000 ? "FRESH SNAPSHOTS" : "STALE SNAPSHOTS"}
           </strong>
         </div>
       </div>
+
+      {adapter ? (
+        <div className="diagnostics-adapter">
+          <div className="diagnostics-adapter-heading">
+            <strong>LIVE GAME ADAPTER</strong>
+            <span>{adapter.adapter ?? "NO ADAPTER"} · {adapter.ageMs == null ? "NO SNAPSHOT" : adapter.ageMs < 5000 ? "FRESH" : "STALE"}</span>
+          </div>
+          <div className="diagnostics-adapter-meta">
+            <span>Last snapshot: {timeText(adapter.snapshotAt)}</span>
+            <span>Game detected: {adapter.gameDetected ? "YES" : "NO"}</span>
+            <span>Phase: {adapter.phase ?? "Unknown"}</span>
+            {adapter.ageMs != null ? <span>Age: {(adapter.ageMs / 1000).toFixed(1)}s</span> : null}
+          </div>
+          <div className="diagnostics-fields">
+            {([
+              ["HERO", adapter.fields.hero],
+              ["DAY", adapter.fields.day],
+              ["GOLD", adapter.fields.gold],
+              ["HEALTH", adapter.fields.health],
+              ["MAX HEALTH", adapter.fields.maxHealth],
+              ["WINS", adapter.fields.wins],
+              ["BOARD", adapter.fields.board],
+              ["STASH", adapter.fields.stash],
+              ["OFFERS", adapter.fields.shop]
+            ] as const).map(([label, availability]) => (
+              <span className={availability === "available" ? "available" : "unavailable"} key={label}>
+                <b>{label}</b>{availability.toUpperCase()}
+              </span>
+            ))}
+          </div>
+          <div className="diagnostics-adapter-meta">
+            <span>Items: board {adapter.itemCounts.board ?? "?"} · stash {adapter.itemCounts.stash ?? "?"} · offers {adapter.itemCounts.shop ?? "?"}</span>
+          </div>
+          {adapter.warnings.length ? (
+            <ul className="diagnostics-adapter-warnings">
+              {adapter.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="diagnostics-actions">
         <button className="diagnostics-button primary" onClick={() => void toggleOverlay()} disabled={busy || !overlay?.created || (!overlay?.visible && !gameProcess?.foreground)}>
