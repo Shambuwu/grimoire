@@ -171,7 +171,7 @@ async function installGamePlugin(): Promise<{ status: "installed" | "cancelled" 
       message: "Close The Bazaar completely before installing or updating the plugin."
     };
   }
-  const selection = await dialog.showOpenDialog(dashboard ?? undefined, {
+  const selection = await dialog.showOpenDialog({
     title: "Select The Bazaar installation folder",
     buttonLabel: "Select game folder",
     properties: ["openDirectory"]
