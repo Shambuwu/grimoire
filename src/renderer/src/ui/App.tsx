@@ -83,7 +83,7 @@ export default function App() {
     matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: null
   });
   const [recommendationState, setRecommendationState] = useState<BazaarRecommendationState>({
-    hero: null, boardCardIds: [], stashCardIds: [], synergies: [], topCards: [],
+    hero: null, boardCardIds: [], stashCardIds: [], shopCardIds: [], shopPicks: [], synergies: [], topCards: [],
     corpusGeneratedAt: null, windowStart: null, windowEnd: null,
     corpusBuildCount: 0, stale: false, loading: false, error: null,
     source: "BazaarPlusPlus ten-win build corpus"
