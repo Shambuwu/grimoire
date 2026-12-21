@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld("grimoire", {
   finishCurrentMatch: (): Promise<MatchHistoryState | null> => ipcRenderer.invoke("grimoire:finish-current-match"),
   getDiagnostics: (): Promise<GrimoireDiagnosticsReport> => ipcRenderer.invoke("grimoire:get-diagnostics"),
   getLogs: (): Promise<GrimoireLogLine[]> => ipcRenderer.invoke("grimoire:get-logs"),
+  installGamePlugin: (): Promise<{ status: "installed" | "cancelled" | "error"; message: string }> =>
+    ipcRenderer.invoke("grimoire:install-game-plugin"),
   getOverlayStatus: (): Promise<OverlayRuntimeDiagnostics> => ipcRenderer.invoke("grimoire:get-overlay-status"),
   showOverlay: (): Promise<OverlayRuntimeDiagnostics> => ipcRenderer.invoke("grimoire:show-overlay"),
   hideOverlay: (): Promise<OverlayRuntimeDiagnostics> => ipcRenderer.invoke("grimoire:hide-overlay"),
