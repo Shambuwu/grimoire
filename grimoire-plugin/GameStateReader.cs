@@ -49,10 +49,10 @@ internal sealed class GameStateReader
             : InventoryRead.Missing();
         var stash = hasActiveRun && player != null
             ? ReadInventory(Read(player, "Stash"), "stash", warnings)
-            : InventoryRead.NotObserved();
+            : InventoryRead.Missing();
         var shop = hasActiveRun && dataType != null
             ? ReadShop(dataType, currentState, warnings)
-            : InventoryRead.NotObserved();
+            : InventoryRead.Missing();
 
         var now = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
         var sb = new StringBuilder(2048);
@@ -318,7 +318,7 @@ internal sealed class GameStateReader
                 // A malformed selection item does not invalidate other shop entries.
             }
         }
-        return InventoryRead.Available(cards);
+        return InventoryRead.FromAvailable(cards);
     }
 
     private static object? TryGetEntity(object entities, object key)
