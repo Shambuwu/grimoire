@@ -39,11 +39,20 @@ export interface BridgeStatus {
   lastSnapshotAt: string | null;
 }
 
+export interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface GameProcessStatus {
   supported: boolean;
   running: boolean;
   /** True only while a The Bazaar game window is the foreground application. */
   foreground: boolean;
+  /** Screen-coordinate bounds of the foreground game window when available. */
+  windowBounds: WindowBounds | null;
   processName: string | null;
   checkedAt: string | null;
   error: string | null;
