@@ -49,6 +49,15 @@ jobs:
       - name: Build Windows installer
         run: npm run dist
 
+      - name: Verify bundled game plugin
+        shell: pwsh
+        run: |
+          $plugin = "release/win-unpacked/resources/game-plugin/Grimoire.Plugin.dll"
+          if (!(Test-Path $plugin)) {
+            throw "The packaged game plugin is missing at $plugin"
+          }
+          Write-Host "Verified bundled game plugin: $plugin"
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
