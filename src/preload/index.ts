@@ -41,5 +41,10 @@ contextBridge.exposeInMainWorld("grimoire", {
   getRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
     ipcRenderer.invoke("grimoire:get-recommendations", hero, boardIds, stashIds),
   refreshRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
-    ipcRenderer.invoke("grimoire:refresh-recommendations", hero, boardIds, stashIds)
+    ipcRenderer.invoke("grimoire:refresh-recommendations", hero, boardIds, stashIds),
+  onRecommendationsUpdate: (callback: (state: BazaarRecommendationState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: BazaarRecommendationState) => callback(state);
+    ipcRenderer.on("grimoire:recommendations-update", listener);
+    return () => ipcRenderer.removeListener("grimoire:recommendations-update", listener);
+  }
 });
