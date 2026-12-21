@@ -2,6 +2,8 @@ export interface BazaarCardContribution {
   cardId: string;
   supportingBuilds: number;
   supportingTenWinRuns: number;
+  supportingCompletedRuns: number;
+  tenWinRateBps: number | null;
 }
 
 export interface BazaarCardRecommendation {
@@ -10,6 +12,8 @@ export interface BazaarCardRecommendation {
   score: number;
   supportingBuilds: number;
   supportingTenWinRuns: number;
+  supportingCompletedRuns: number;
+  tenWinRateBps: number | null;
   contributions: BazaarCardContribution[];
 }
 
