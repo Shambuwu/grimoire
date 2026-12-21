@@ -106,6 +106,7 @@ export default function DiagnosticsPanel() {
 
   const overlay = report?.overlay;
   const gameProcess = report?.gameProcess;
+  const bridge = report?.bridge;
   const recorder = report?.matchRecorder;
   const latestLogs = logs.slice(-28).reverse();
 
@@ -149,6 +150,12 @@ export default function DiagnosticsPanel() {
           <small>FOREGROUND APP</small>
           <strong className={gameProcess?.foreground ? "ok" : "warn"}>
             {!gameProcess?.supported ? "UNSUPPORTED" : gameProcess.foreground ? "THE BAZAAR" : gameProcess.running ? "OTHER APP" : "GAME CLOSED"}
+          </strong>
+        </div>
+        <div>
+          <small>GAME PLUGIN</small>
+          <strong className={bridge?.lastSnapshotAt ? "ok" : "warn"}>
+            {!bridge?.pluginConnected ? "NOT CONNECTED" : bridge.lastSnapshotAt ? "LIVE SNAPSHOTS" : "NO SNAPSHOTS"}
           </strong>
         </div>
       </div>
