@@ -136,6 +136,11 @@ export class MatchHistoryService {
       }
     }
 
+    const finished = [...this.records.values()]
+      .filter((record) => record.status === "finished")
+      .sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""));
+    this.lastFinishedId = finished[0]?.id ?? null;
+
     const active = [...this.records.values()]
       .filter((record) => record.status === "in-progress")
       .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
@@ -254,7 +259,15 @@ export class MatchHistoryService {
     const hero = HERO_SOCKET_RE.exec(line)?.groups?.hero ??
       HERO_CHANGE_RE.exec(line)?.groups?.hero ??
       HERO_VO_RE.exec(line)?.groups?.hero;
-    if (hero) this.lastKnownHero = safeHeroName(hero);
+    if (hero) {
+      this.lastKnownHero = safeHeroName(hero);
+      if (this.currentMatch && this.currentMatch.hero !== this.lastKnownHero) {
+        this.currentMatch.hero = this.lastKnownHero;
+        this.currentMatch.lastSeenAt = new Date().toISOString();
+        await this.persist(this.currentMatch);
+        this.publish();
+      }
+    }
 
     if (line.includes(RUN_START_MARKER)) {
       if (this.currentMatch) {
