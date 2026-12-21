@@ -10,7 +10,7 @@ let dashboard: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
 const bridge = new LocalGameBridge();
 const gameProcessMonitor = new GameProcessMonitor();
-const matchHistory = new MatchHistoryService(app.getPath("userData"));
+let matchHistory: MatchHistoryService | null = null;
 let codex: CodexService | null = null;
 
 function createWindows() {
@@ -39,6 +39,7 @@ app.whenReady().then(() => {
   createWindows();
   bridge.start();
   gameProcessMonitor.start();
+  matchHistory = new MatchHistoryService(app.getPath("userData"));
   matchHistory.start();
   codex = new CodexService(app.getPath("userData"));
   ipcMain.handle("grimoire:get-codex", () => codex?.getState());
@@ -46,8 +47,12 @@ app.whenReady().then(() => {
   ipcMain.handle("grimoire:get-state", () => bridge.getLatest());
   ipcMain.handle("grimoire:get-bridge-status", () => bridge.getStatus());
   ipcMain.handle("grimoire:get-game-process-status", () => gameProcessMonitor.getStatus());
-  ipcMain.handle("grimoire:get-match-history", () => matchHistory.getState());
-  ipcMain.handle("grimoire:refresh-match-history", () => matchHistory.refresh());
+  ipcMain.handle("grimoire:get-match-history", () => matchHistory?.getState() ?? Promise.resolve({
+    matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: "Match history is not ready."
+  }));
+  ipcMain.handle("grimoire:refresh-match-history", () => matchHistory?.refresh() ?? Promise.resolve({
+    matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: "Match history is not ready."
+  }));
 
   bridge.subscribe(snapshot => {
     dashboard?.webContents.send("grimoire:state", snapshot);
@@ -87,5 +92,5 @@ app.whenReady().then(() => {
 });
 
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindows(); });
-app.on("will-quit", () => { globalShortcut.unregisterAll(); matchHistory.stop(); gameProcessMonitor.stop(); bridge.stop(); });
+app.on("will-quit", () => { globalShortcut.unregisterAll(); matchHistory?.stop(); gameProcessMonitor.stop(); bridge.stop(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
