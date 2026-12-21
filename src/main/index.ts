@@ -1,4 +1,5 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, screen } from "electron";
+import { access, copyFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { LocalGameBridge } from "./bridge";
 import { createDemoSnapshot } from "../shared/demo-state";
@@ -115,6 +116,63 @@ function diagnosticReport(): GrimoireDiagnosticsReport {
   };
 }
 
+async function installGamePlugin(): Promise<{ status: "installed" | "cancelled" | "error"; message: string }> {
+  const selection = await dialog.showOpenDialog(dashboard ?? undefined, {
+    title: "Select The Bazaar installation folder",
+    buttonLabel: "Select game folder",
+    properties: ["openDirectory"]
+  });
+  if (selection.canceled || !selection.filePaths[0]) {
+    return { status: "cancelled", message: "Plugin installation cancelled." };
+  }
+
+  const gamePath = selection.filePaths[0];
+  const bepinexCore = join(gamePath, "BepInEx", "core", "BepInEx.dll");
+  const harmony = join(gamePath, "BepInEx", "core", "0Harmony.dll");
+  try {
+    await Promise.all([access(bepinexCore), access(harmony)]);
+  } catch {
+    return {
+      status: "error",
+      message: "BepInEx 5 was not found in that folder. Install BepInEx 5.4.21 or newer first, then retry."
+    };
+  }
+
+  const packagedPlugin = join(process.resourcesPath, "game-plugin", "Grimoire.Plugin.dll");
+  const developmentPlugin = join(
+    app.getAppPath(), "grimoire-plugin", "bin", "Release", "netstandard2.1", "Grimoire.Plugin.dll"
+  );
+  const pluginSource = app.isPackaged ? packagedPlugin : developmentPlugin;
+  try {
+    await access(pluginSource);
+  } catch {
+    return {
+      status: "error",
+      message: "The GRIMOIRE game plugin is missing from this build. Rebuild the installer with the game adapter."
+    };
+  }
+
+  const pluginDirectory = join(gamePath, "BepInEx", "plugins", "GRIMOIRE");
+  const destination = join(pluginDirectory, "Grimoire.Plugin.dll");
+  try {
+    await mkdir(pluginDirectory, { recursive: true });
+    await copyFile(pluginSource, destination);
+    console.info("[game-plugin] installed or updated in selected BepInEx plugins directory");
+    return {
+      status: "installed",
+      message: "Plugin installed. Fully exit and restart The Bazaar to load live game data."
+    };
+  } catch (error) {
+    console.error("[game-plugin] installation failed", {
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return {
+      status: "error",
+      message: "Could not install the plugin. Check that the game is closed and the selected folder is writable."
+    };
+  }
+}
+
 function registerOverlayShortcut(): void {
   for (const accelerator of OVERLAY_SHORTCUTS) {
     if (globalShortcut.register(accelerator, toggleOverlay)) {
@@ -210,6 +268,7 @@ app.whenReady().then(() => {
   ipcMain.handle("grimoire:finish-current-match", () => matchHistory?.finishCurrentMatch() ?? Promise.resolve(null));
   ipcMain.handle("grimoire:get-diagnostics", () => diagnosticReport());
   ipcMain.handle("grimoire:get-logs", () => getLogHistory(250));
+  ipcMain.handle("grimoire:install-game-plugin", () => installGamePlugin());
   ipcMain.handle("grimoire:get-overlay-status", () => getOverlayDiagnostics());
   ipcMain.handle("grimoire:show-overlay", () => {
     showOverlay();
