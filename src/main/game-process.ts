@@ -7,7 +7,7 @@ const GAME_PROCESS_NAMES = new Set([
   "thebazaarwin64shipping"
 ]);
 
-const FOREGROUND_PROCESS_SCRIPT = String.raw\`
+const FOREGROUND_PROCESS_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -73,7 +73,7 @@ while ($true) {
     [Console]::Out.Flush()
     Start-Sleep -Milliseconds 350
 }
-\`;
+`;
 
 function normalizeProcessName(value: string): string {
   return value
