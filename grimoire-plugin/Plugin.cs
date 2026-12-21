@@ -15,7 +15,6 @@ public sealed class GrimoirePlugin : BaseUnityPlugin
     private GameStateReader? _reader;
     private DateTime _nextCaptureAt = DateTime.MinValue;
     private DateTime _nextWarningAt = DateTime.MinValue;
-    private bool _missingGameTypeLogged;
 
     private void Awake()
     {
