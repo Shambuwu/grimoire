@@ -163,7 +163,8 @@ function parseCorpus(value: unknown): BuildCorpus | null {
 
   const generatedAt = typeof value.generated_at === "string" &&
     /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(value.generated_at) &&
-    !Number.isNaN(Date.parse(value.generated_at))
+    !Number.isNaN(Date.parse(value.generated_at)) &&
+    new Date(value.generated_at).toISOString().replace(".000Z", "Z") === value.generated_at
     ? value.generated_at
     : null;
   const window = isRecord(value.window) ? value.window : null;
@@ -199,7 +200,11 @@ function parseCorpus(value: unknown): BuildCorpus | null {
   const cardIds: string[] = [];
   const seenCards = new Set<string>();
   for (const id of cardRows) {
-    if (typeof id !== "string" || !GUID_PATTERN.test(id)) return null;
+    if (
+      typeof id !== "string" ||
+      !GUID_PATTERN.test(id) ||
+      id.toLowerCase() === "00000000-0000-0000-0000-000000000000"
+    ) return null;
     const normalized = normalizeCardId(id);
     if (seenCards.has(normalized)) return null;
     seenCards.add(normalized);
