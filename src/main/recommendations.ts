@@ -59,7 +59,12 @@ interface CardEvidence {
   weightedSupport: number;
   supportingBuilds: number;
   supportingTenWinRuns: number;
-  contributions: Map<string, { supportingBuilds: number; supportingTenWinRuns: number }>;
+  supportingCompletedRuns: number;
+  contributions: Map<string, {
+    supportingBuilds: number;
+    supportingTenWinRuns: number;
+    supportingCompletedRuns: number;
+  }>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -79,7 +84,9 @@ function readInt(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): number
 function readDate(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const parsed = new Date(value + "T00:00:00Z");
-  return Number.isNaN(parsed.getTime()) ? null : value;
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value
+    ? null
+    : value;
 }
 
 function normalizeHero(hero: string | null | undefined): string | null {
@@ -334,11 +341,19 @@ function rankEvidence(evidence: CardEvidence[], limit = MAX_RECOMMENDATIONS): Ba
     score: Math.max(1, Math.min(100, Math.round((item.weightedSupport / maximum) * 100))),
     supportingBuilds: item.supportingBuilds,
     supportingTenWinRuns: item.supportingTenWinRuns,
+    supportingCompletedRuns: item.supportingCompletedRuns,
+    tenWinRateBps: item.supportingCompletedRuns > 0
+      ? Math.round((item.supportingTenWinRuns / item.supportingCompletedRuns) * 10000)
+      : null,
     contributions: [...item.contributions.entries()]
       .map(([cardId, contribution]): BazaarCardContribution => ({
         cardId,
         supportingBuilds: contribution.supportingBuilds,
-        supportingTenWinRuns: contribution.supportingTenWinRuns
+        supportingTenWinRuns: contribution.supportingTenWinRuns,
+        supportingCompletedRuns: contribution.supportingCompletedRuns,
+        tenWinRateBps: contribution.supportingCompletedRuns > 0
+          ? Math.round((contribution.supportingTenWinRuns / contribution.supportingCompletedRuns) * 10000)
+          : null
       }))
       .sort((a, b) =>
         b.supportingTenWinRuns - a.supportingTenWinRuns ||
@@ -405,6 +420,7 @@ function createEvidence(cardId: string): CardEvidence {
     weightedSupport: 0,
     supportingBuilds: 0,
     supportingTenWinRuns: 0,
+    supportingCompletedRuns: 0,
     contributions: new Map()
   };
 }
@@ -419,6 +435,7 @@ function deriveTopCards(builds: CorpusBuild[], ownedIds: Set<string>): BazaarCar
       item.weightedSupport += weight;
       item.supportingBuilds += 1;
       item.supportingTenWinRuns += build.stats.tenWinRuns;
+      item.supportingCompletedRuns += build.stats.completedRuns;
       byCard.set(cardId, item);
     }
   }
@@ -459,15 +476,18 @@ function deriveSynergies(
       item.weightedSupport += weight;
       item.supportingBuilds += 1;
       item.supportingTenWinRuns += build.stats.tenWinRuns;
+      item.supportingCompletedRuns += build.stats.completedRuns;
 
       for (const sourceId of build.cardIds) {
         if (!ownedIds.has(sourceId)) continue;
         const contribution = item.contributions.get(sourceId) ?? {
           supportingBuilds: 0,
-          supportingTenWinRuns: 0
+          supportingTenWinRuns: 0,
+          supportingCompletedRuns: 0
         };
         contribution.supportingBuilds += 1;
         contribution.supportingTenWinRuns += build.stats.tenWinRuns;
+        contribution.supportingCompletedRuns += build.stats.completedRuns;
         item.contributions.set(sourceId, contribution);
       }
 
