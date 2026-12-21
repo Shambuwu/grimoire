@@ -52,10 +52,10 @@ contextBridge.exposeInMainWorld("grimoire", {
     return () => ipcRenderer.removeListener("grimoire:match-history", listener);
   },
   setOverlayInteractive: (interactive: boolean): void => ipcRenderer.send("grimoire:set-overlay-interactive", interactive),
-  getRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
-    ipcRenderer.invoke("grimoire:get-recommendations", hero, boardIds, stashIds),
-  refreshRecommendations: (hero: string | null, boardIds: string[], stashIds: string[]): Promise<BazaarRecommendationState | null> =>
-    ipcRenderer.invoke("grimoire:refresh-recommendations", hero, boardIds, stashIds),
+  getRecommendations: (hero: string | null, boardIds: string[], stashIds: string[], shopIds: string[]): Promise<BazaarRecommendationState | null> =>
+    ipcRenderer.invoke("grimoire:get-recommendations", hero, boardIds, stashIds, shopIds),
+  refreshRecommendations: (hero: string | null, boardIds: string[], stashIds: string[], shopIds: string[]): Promise<BazaarRecommendationState | null> =>
+    ipcRenderer.invoke("grimoire:refresh-recommendations", hero, boardIds, stashIds, shopIds),
   onRecommendationsUpdate: (callback: (state: BazaarRecommendationState) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: BazaarRecommendationState) => callback(state);
     ipcRenderer.on("grimoire:recommendations-update", listener);
