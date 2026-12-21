@@ -7,6 +7,7 @@ import CodexView from "./CodexView";
 import HistoryView from "./HistoryView";
 import OverlayRecommendations from "./OverlayRecommendations";
 import DiagnosticsPanel from "./DiagnosticsPanel";
+import GameIntegrationPanel from "./GameIntegrationPanel";
 
 type Section = "home" | "codex" | "history" | "settings";
 type Preferences = { ambientMotion: boolean; compactCards: boolean };
@@ -401,6 +402,7 @@ export default function App() {
                 <div className="setting-detail"><span>Last snapshot</span><strong>{bridgeStatus.lastSnapshotAt ? new Date(bridgeStatus.lastSnapshotAt).toLocaleTimeString() : "None received"}</strong></div>
                 <div className="bridge-notice"><span>ⓘ</span><p>The plugin handshake confirms when the game-side plugin is running. The live snapshot adapter still needs its verified The Bazaar integration before run data can appear.</p></div>
               </section>
+              <GameIntegrationPanel />
               <section className="settings-card shortcut-card">
                 <span className="panel-kicker">QUICK ACCESS</span><h3>Overlay shortcut</h3>
                 <p>The overlay appears only while The Bazaar is the foreground application. It hides when you switch to another app and returns when you switch back.</p>
