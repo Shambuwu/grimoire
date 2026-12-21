@@ -291,7 +291,13 @@ export default function OverlayRecommendations({
     } catch {
       // The visible resize still applies for this session.
     }
-    window.grimoire.setOverlayInteractive(false);
+    const bounds = panelRef.current?.getBoundingClientRect();
+    const pointerStillInside = !!bounds &&
+      event.clientX >= bounds.left &&
+      event.clientX <= bounds.right &&
+      event.clientY >= bounds.top &&
+      event.clientY <= bounds.bottom;
+    window.grimoire.setOverlayInteractive(pointerStillInside);
   }
 
   if (!state.loading && !state.error && !state.hero && !synergies.length && !topCards.length) {
