@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import type { BridgeStatus, GameItem, GameStateSnapshot, Observed } from "../../../shared/game-state";
+import type { BridgeStatus, GameItem, GameProcessStatus, GameStateSnapshot, Observed } from "../../../shared/game-state";
 import type { BazaarCodexState } from "../../../shared/codex";
 import CodexView from "./CodexView";
 
@@ -66,10 +66,48 @@ function EmptyState({ title, children }: { title: string; children: string }) {
   );
 }
 
+function ServiceGem({
+  variant,
+  state,
+  label,
+  detail
+}: {
+  variant: "overlay" | "game" | "advisor" | "live";
+  state: "ready" | "waiting" | "planned" | "linked";
+  label: string;
+  detail: string;
+}) {
+  return (
+    <div
+      className={`service-gem gem-${variant} state-${state}`}
+      tabIndex={0}
+      role="group"
+      aria-label={`${label}: ${detail}`}
+    >
+      <span className="gem-light" aria-hidden="true">
+        <svg viewBox="0 0 56 76" focusable="false">
+          <path className="gem-body" d="M28 2 49 24 28 73 7 24Z" />
+          <path className="gem-facet-left" d="M7 24 28 2 28 73Z" />
+          <path className="gem-facet-right" d="M28 2 49 24 28 73Z" />
+          <path className="gem-cut" d="M7 24H49M16 24 28 8 40 24" />
+          <path className="gem-glint" d="m28 8 4 14-4 0Z" />
+        </svg>
+      </span>
+      <span className="gem-tooltip">
+        <strong>{label}</strong>
+        <small>{detail}</small>
+      </span>
+    </div>
+  );
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<GameStateSnapshot | null>(null);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>({
     pluginConnected: false, pluginVersion: null, connectedAt: null, lastSnapshotAt: null
+  });
+  const [gameProcessStatus, setGameProcessStatus] = useState<GameProcessStatus>({
+    supported: true, running: false, processName: null, checkedAt: null, error: null
   });
   const [activeSection, setActiveSection] = useState<Section>("home");
   const [codexState, setCodexState] = useState<BazaarCodexState>({ data: null, error: null, refreshing: false });
@@ -81,11 +119,14 @@ export default function App() {
   useEffect(() => {
     window.grimoire.getState().then(setSnapshot).catch(() => undefined);
     window.grimoire.getBridgeStatus().then(setBridgeStatus).catch(() => undefined);
+    window.grimoire.getGameProcessStatus().then(setGameProcessStatus).catch(() => undefined);
     const stopState = window.grimoire.onState(setSnapshot);
     const stopBridgeStatus = window.grimoire.onBridgeStatus(setBridgeStatus);
+    const stopGameProcess = window.grimoire.onGameProcessStatus(setGameProcessStatus);
     return () => {
       stopState();
       stopBridgeStatus();
+      stopGameProcess();
     };
   }, []);
 
@@ -119,16 +160,34 @@ export default function App() {
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
   const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
   const connectionState = isDemo ? "demo" : isConnected ? "connected" : "waiting";
-  const connectionLabel = isDemo ? "DEMO SIGNAL" : isConnected ? "THE BAZAAR · CONNECTED" : "WAITING FOR THE BAZAAR";
+  const connectionLabel = isDemo ? "DEMO SIGNAL" : isConnected ? "PLUGIN CONNECTED" : "PLUGIN NOT CONNECTED";
   const connectionDescription = isDemo
     ? "Preview data is active. Live game data will replace it when a verified adapter is available."
     : bridgeStatus.pluginConnected
-      ? "The GRIMOIRE game plugin is connected. Run details will populate as verified snapshots arrive."
-      : isConnected
-        ? "A game snapshot confirms that The Bazaar is detected."
-        : snapshot
-          ? "A snapshot arrived, but it does not currently report The Bazaar as detected."
-          : "Launch The Bazaar. GRIMOIRE will show connected when its game plugin reaches the local bridge.";
+      ? "The GRIMOIRE game plugin is connected to the local bridge."
+      : "The game plugin has not connected to the local bridge yet.";
+  const gameIsRunning = gameProcessStatus.running;
+  const liveDataAvailable = Boolean(snapshot && !isDemo && snapshot.game.detected && bridgeStatus.pluginConnected);
+  const gameStatusTitle = gameProcessStatus.error
+    ? "GAME STATUS UNAVAILABLE"
+    : gameIsRunning
+      ? "THE BAZAAR IS OPEN"
+      : "WAITING FOR THE BAZAAR";
+  const gameStatusDescription = gameProcessStatus.error
+    ? "Windows process detection could not read the running process list."
+    : gameIsRunning
+      ? "The game process is running. GRIMOIRE is standing by for its live data."
+      : "Launch The Bazaar. This page is watching for the game to start.";
+  const gameGemDetail = gameProcessStatus.error
+    ? "Could not read the Windows process list. Check the game process monitor in Settings."
+    : gameIsRunning
+      ? `${gameProcessStatus.processName ?? "TheBazaar.exe"} detected. The game is running.`
+      : "Watching Windows for TheBazaar.exe. This gem turns green when the game starts.";
+  const liveGemDetail = liveDataAvailable
+    ? "Live game snapshots are arriving through the GRIMOIRE bridge."
+    : bridgeStatus.pluginConnected
+      ? "The plugin is connected, but no verified game snapshot has arrived yet."
+      : "Waiting for the game plugin and a verified live snapshot. No game values are being guessed.";
 
   function refreshCodex() {
     window.grimoire.refreshCodex().then(setCodexState).catch((error: unknown) => {
@@ -174,7 +233,7 @@ export default function App() {
   const stashItems = snapshot?.items.stash.value ?? [];
 
   return (
-    <main className={"app-shell" + (preferences.compactCards ? " compact" : "") + (preferences.ambientMotion ? "" : " still")}>
+    <main className={"app-shell" + (preferences.compactCards ? " compact" : "") + (preferences.ambientMotion ? "" : " still") + (activeSection === "home" ? " home-mode" : "")}>
       <div className="ambient-dust dust-one" aria-hidden="true" />
       <div className="ambient-dust dust-two" aria-hidden="true" />
       <header className="topbar">
@@ -207,94 +266,67 @@ export default function App() {
 
       <div className="page-wrap">
         {activeSection === "home" && (
-          <>
-            <section className="market-hero">
-              <div className="hero-copy">
-                <div className="eyebrow"><span className="eyebrow-mark">✦</span> THE MERCHANT'S COMPANION</div>
-                <h1>Fortune favors<br /><em>the prepared.</em></h1>
-                <p className="hero-description">Keep your board in view, catalogue what you discover, and leave no good bargain forgotten.</p>
-                <div className={"hero-signal " + connectionState}>
-                  <span className="signal-orb"><i /></span>
-                  <span className="signal-copy"><strong>{connectionLabel}</strong><small>{connectionDescription}</small></span>
-                </div>
-              </div>
-              <div className="market-art" aria-hidden="true">
-                <div className="market-moon" />
-                <div className="market-halo halo-one" />
-                <div className="market-halo halo-two" />
-                <div className="floating-coin coin-one">◈</div>
-                <div className="floating-coin coin-two">✧</div>
-                <div className="floating-coin coin-three">◈</div>
-                <div className="floating-lantern lantern-one"><i /></div>
-                <div className="floating-lantern lantern-two"><i /></div>
-                <div className="market-roof roof-back" />
-                <div className="market-tent">
-                  <div className="tent-canopy" />
-                  <div className="tent-valance" />
-                  <div className="tent-pole pole-left" />
-                  <div className="tent-pole pole-right" />
-                  <div className="tent-counter" />
-                  <div className="tent-glow" />
-                </div>
-                <div className="market-roof roof-front" />
-                <div className="market-ground" />
-                <div className="market-stars"><i /><i /><i /><i /><i /><i /><i /><i /></div>
-              </div>
-              <div className="hero-footnote"><span>✦</span> KNOWLEDGE IS THE SHARPEST BARGAIN.</div>
-            </section>
-
-            <div className="section-heading">
-              <div><span className="section-kicker">THE LEDGER</span><h2>Your current run</h2></div>
-              <span className="updated-at">{snapshot?.capturedAt ? "LAST SIGNAL · " + new Date(snapshot.capturedAt).toLocaleTimeString() : "NO GAME SNAPSHOT YET"}</span>
+          <section className="home-observatory">
+            <div className="bazaar-sky" aria-hidden="true">
+              <div className="bazaar-moon" />
+              <div className="bazaar-balloon balloon-left"><i /></div>
+              <div className="bazaar-balloon balloon-right"><i /></div>
+              <div className="sky-arch arch-left" />
+              <div className="sky-arch arch-right" />
+              <div className="market-tower tower-left"><i /></div>
+              <div className="market-tower tower-right"><i /></div>
+              <div className="market-stall stall-left"><i /><b /></div>
+              <div className="market-stall stall-right"><i /><b /></div>
+              <div className="bazaar-horizon" />
+              <div className="bazaar-ground" />
+              <div className="bazaar-spark spark-one" />
+              <div className="bazaar-spark spark-two" />
+              <div className="bazaar-spark spark-three" />
             </div>
 
-            <section className="metrics-grid">
-              <Metric label="HERO" value={display(snapshot?.run.hero, "Awaiting")} glyph="♙" />
-              <Metric label="DAY" value={display(snapshot?.run.day)} glyph="☼" />
-              <Metric label="GOLD" value={display(snapshot?.run.gold)} glyph="◈" />
-              <Metric label="HEALTH" value={display(snapshot?.run.health) + "/" + display(snapshot?.run.maxHealth)} glyph="♡" />
-              <Metric label="WINS" value={display(snapshot?.run.wins)} glyph="✦" />
-            </section>
+            <div className="orbit-path orbit-path-wide" aria-hidden="true" />
+            <div className="orbit-path orbit-path-tall" aria-hidden="true" />
 
-            <section className="dashboard-grid">
-              <article className="ledger-panel board-panel">
-                <div className="panel-heading">
-                  <div><span className="panel-kicker">WHAT YOU CARRY</span><h3>Board inventory</h3></div>
-                  <button className="text-action" onClick={() => setActiveSection("codex")}>OPEN CODEX <span>↗</span></button>
-                </div>
-                {boardItems.length ? boardItems.slice(0, 5).map((item) => (
-                  <ItemRow item={item} key={item.instanceId} />
-                )) : <EmptyState title="A clean slate" >Board items will appear here when the game adapter observes them.</EmptyState>}
-              </article>
+            <ServiceGem
+              variant="overlay"
+              state="ready"
+              label="OVERLAY"
+              detail="READY · Press Ctrl+Shift+G to show or hide your in-game companion."
+            />
+            <ServiceGem
+              variant="game"
+              state={gameIsRunning ? "ready" : "waiting"}
+              label="GAME"
+              detail={gameGemDetail}
+            />
+            <ServiceGem
+              variant="advisor"
+              state="planned"
+              label="ADVISOR"
+              detail="COMING SOON · Build guidance and item suggestions are planned for a later update."
+            />
+            <ServiceGem
+              variant="live"
+              state={liveDataAvailable ? "ready" : bridgeStatus.pluginConnected ? "linked" : "waiting"}
+              label="LIVE DATA"
+              detail={liveGemDetail}
+            />
 
-              <article className="ledger-panel market-panel">
-                <div className="panel-heading">
-                  <div><span className="panel-kicker">ON THE COUNTER</span><h3>Market watch</h3></div>
-                  <span className="count-chip">{shopItems.length} OBSERVED</span>
-                </div>
-                {shopItems.length ? shopItems.slice(0, 4).map((item) => (
-                  <ItemRow item={item} key={item.instanceId} />
-                )) : <EmptyState title="Stall lights are low" >Shop contents will be listed when they are available in a game snapshot.</EmptyState>}
-                <div className="panel-bottom-note"><span className="tiny-spark">✦</span> Offers are shown only when observed.</div>
-              </article>
+            <div className="home-wordmark">
+              <span className="home-edition">KZS EDITION</span>
+              <div className="home-crest" aria-hidden="true"><span>✦</span></div>
+              <h1>GRIMOIRE</h1>
+              <div className="home-rule"><i /><span>◈</span><i /></div>
+              <div className={"home-game-state " + (gameIsRunning ? "running" : "waiting")}>
+                <span className="home-state-gem" />
+                <strong>{gameStatusTitle}</strong>
+              </div>
+              <p>{gameStatusDescription}</p>
+              <span className="home-tagline">KNOWLEDGE IS THE SHARPEST BARGAIN</span>
+            </div>
 
-              <article className="ledger-panel field-panel">
-                <div className="panel-heading">
-                  <div><span className="panel-kicker">SIGNAL & PROVENANCE</span><h3>Field report</h3></div>
-                  <span className={"connection-stamp " + connectionState}>{isConnected ? "LIVE" : isDemo ? "DEMO" : "IDLE"}</span>
-                </div>
-                <div className="report-line"><span>Plugin bridge</span><strong>{bridgeStatus.pluginConnected ? "Connected" : "Waiting"}</strong></div>
-                <div className="report-line"><span>Game detected</span><strong>{snapshot?.game.detected ? (isDemo ? "Demo signal" : "Yes") : "Not yet"}</strong></div>
-                <div className="report-line"><span>Plugin version</span><strong>{bridgeStatus.pluginVersion ?? "—"}</strong></div>
-                <div className="report-line"><span>Adapter</span><strong>{snapshot?.diagnostics.adapter ?? "Waiting"}</strong></div>
-                <div className="report-line"><span>Snapshot sequence</span><strong>{snapshot?.sequence ?? "—"}</strong></div>
-                <div className="report-line"><span>Stash entries</span><strong>{stashItems.length}</strong></div>
-                {(snapshot?.diagnostics.warnings ?? ["The live game adapter is not yet shipping snapshots."]).slice(0, 2).map((warning) => (
-                  <p className="field-warning" key={warning}>{warning}</p>
-                ))}
-              </article>
-            </section>
-          </>
+            <div className="home-bottom-mark">A COMPANION FOR THE BAZAAR <span>✦</span> KZS EDITION</div>
+          </section>
         )}
 
         {activeSection === "codex" && (
@@ -339,6 +371,8 @@ export default function App() {
                 <span className="panel-kicker">GAME BRIDGE</span><h3>Connection details</h3>
                 <div className="setting-detail"><span>Local endpoint</span><strong>127.0.0.1:47631</strong></div>
                 <div className="setting-detail"><span>Current status</span><strong className={"status-text " + connectionState}>{connectionLabel}</strong></div>
+                <div className="setting-detail"><span>Game process</span><strong>{gameProcessStatus.running ? (gameProcessStatus.processName ?? "The Bazaar") : gameProcessStatus.error ? "Detection unavailable" : "Not detected"}</strong></div>
+                <div className="setting-detail"><span>Last process check</span><strong>{gameProcessStatus.checkedAt ? new Date(gameProcessStatus.checkedAt).toLocaleTimeString() : "Checking…"}</strong></div>
                 <div className="setting-detail"><span>Plugin connection</span><strong>{bridgeStatus.pluginConnected ? "Connected" : "Not connected"}</strong></div>
                 <div className="setting-detail"><span>Plugin version</span><strong>{bridgeStatus.pluginVersion ?? "—"}</strong></div>
                 <div className="setting-detail"><span>Last snapshot</span><strong>{bridgeStatus.lastSnapshotAt ? new Date(bridgeStatus.lastSnapshotAt).toLocaleTimeString() : "None received"}</strong></div>
@@ -353,7 +387,7 @@ export default function App() {
           </section>
         )}
 
-        <footer className="app-footer"><span>UNOFFICIAL COMMUNITY COMPANION</span><span>✦</span><span>KZS EDITION · KNOWLEDGE IS THE SHARPEST BARGAIN</span></footer>
+        {activeSection !== "home" && <footer className="app-footer"><span>UNOFFICIAL COMMUNITY COMPANION</span><span>✦</span><span>KZS EDITION · KNOWLEDGE IS THE SHARPEST BARGAIN</span></footer>}
       </div>
     </main>
   );
