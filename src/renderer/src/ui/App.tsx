@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { BridgeStatus, GameItem, GameProcessStatus, GameStateSnapshot, Observed } from "../../../shared/game-state";
 import type { BazaarCodexState } from "../../../shared/codex";
 import CodexView from "./CodexView";
@@ -148,24 +148,10 @@ export default function App() {
     window.localStorage.setItem("grimoire.preferences.v1", JSON.stringify(preferences));
   }, [preferences]);
 
-  const observedItems = useMemo(() => {
-    if (!snapshot) return [];
-    return [
-      ...(snapshot.items.board.value ?? []),
-      ...(snapshot.items.stash.value ?? []),
-      ...(snapshot.items.shop.value ?? [])
-    ];
-  }, [snapshot]);
-
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
   const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
   const connectionState = isDemo ? "demo" : isConnected ? "connected" : "waiting";
   const connectionLabel = isDemo ? "DEMO SIGNAL" : isConnected ? "PLUGIN CONNECTED" : "PLUGIN NOT CONNECTED";
-  const connectionDescription = isDemo
-    ? "Preview data is active. Live game data will replace it when a verified adapter is available."
-    : bridgeStatus.pluginConnected
-      ? "The GRIMOIRE game plugin is connected to the local bridge."
-      : "The game plugin has not connected to the local bridge yet.";
   const gameIsRunning = gameProcessStatus.running;
   const liveDataAvailable = Boolean(snapshot && !isDemo && snapshot.game.detected && bridgeStatus.pluginConnected);
   const gameStatusTitle = gameProcessStatus.error
@@ -227,10 +213,6 @@ export default function App() {
       </main>
     );
   }
-
-  const boardItems = snapshot?.items.board.value ?? [];
-  const shopItems = snapshot?.items.shop.value ?? [];
-  const stashItems = snapshot?.items.stash.value ?? [];
 
   return (
     <main className={"app-shell" + (preferences.compactCards ? " compact" : "") + (preferences.ambientMotion ? "" : " still") + (activeSection === "home" ? " home-mode" : "")}>
