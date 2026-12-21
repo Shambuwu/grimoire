@@ -1326,7 +1326,7 @@ body:has(.overlay-shell-expanded),
   font: 7px var(--mono); letter-spacing: .1em;
 }
 .diagnostics-state.loading { color: #d7b76f; border-color: rgba(215,173,92,.24); }
-.diagnostics-status-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 7px; margin-bottom: 13px; }
+.diagnostics-status-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 7px; margin-bottom: 13px; }
 .diagnostics-status-grid > div {
   min-width: 0; display: grid; gap: 5px; padding: 9px;
   border: 1px solid rgba(132,178,163,.15); border-radius: 4px; background: rgba(3,18,23,.32);
@@ -1426,4 +1426,20 @@ body.grimoire-overlay-mode #root {
   width: 342px;
   min-width: min(342px, calc(100vw - 20px));
   max-width: calc(100vw - 20px);
+}
+
+.game-integration-requirements {
+  color: #85988c;
+  font: 8px var(--mono);
+  line-height: 1.65;
+}
+.game-integration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.game-integration-actions .diagnostics-message {
+  flex: 1 1 260px;
+  margin: 0;
 }
