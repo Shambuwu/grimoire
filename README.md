@@ -4,55 +4,69 @@
 
 **Knowledge is the sharpest bargain.**
 
-GRIMOIRE is an unofficial desktop companion for The Bazaar. It is designed as an Electron dashboard and transparent overlay, backed by a separate BepInEx/Harmony game integration.
+GRIMOIRE is an unofficial desktop companion for The Bazaar. It includes an Electron dashboard, a transparent overlay, a local game bridge, run history, a compendium, and ten-win-build recommendations.
 
-## Status
+## Current implementation
 
-Foundation scaffold. The desktop shell and versioned bridge contract are planned; the live game adapter is not yet implemented. Concrete Harmony targets must be verified against the installed game assemblies before patches are added. No guessed game APIs or fabricated statistics are included.
+- The Windows desktop app builds as an Electron installer.
+- The transparent card watchlist appears only while The Bazaar is the foreground application.
+- The overlay follows the monitor containing the game window.
+- A bundled BepInEx 5 plugin reads live run basics, player attributes, board items, stash items, and shop selections from the game's runtime model.
+- The plugin publishes versioned snapshots to the localhost-only desktop bridge.
+- The recommendation service uses the public BazaarPlusPlus ten-win build corpus for hero-level top cards and build-conditioned co-occurrence suggestions.
+- Run history additionally parses an allowlisted subset of Player.log lifecycle and card events.
 
-## Architecture
+The live adapter uses reflection against the current The Bazaar runtime model so GRIMOIRE does not need to ship or compile against proprietary game assemblies. Game updates can rename or move runtime members. Missing fields are marked unavailable and surfaced in diagnostics rather than fabricated.
 
-- `src/main`: Electron main process and loopback bridge.
-- `src/preload`: typed, context-isolated renderer API.
-- `src/renderer`: dashboard and overlay.
-- `src/shared`: versioned game-state schema.
-- `grimoire-plugin`: BepInEx/Harmony C# integration.
-- `docs`: architecture and integration notes.
+## Game integration setup
 
-## Planned features
+1. Install BepInEx 5.4.21 or newer into The Bazaar's game directory.
+2. Open GRIMOIRE and go to **Settings → The Bazaar game plugin**.
+3. Choose the folder containing `TheBazaar.exe`. GRIMOIRE copies its plugin into `BepInEx/plugins/GRIMOIRE`.
+4. Fully exit and restart The Bazaar.
+5. Check **Settings → Diagnostics & bug report**. The Game Plugin indicator should show **LIVE SNAPSHOTS**.
 
-- Run overview: hero, day, gold, health, board and stash.
-- Shop reader and reroll state where observable.
-- Inventory, item synergies, and searchable compendium.
-- Item performance context and recommendations based on attributable data.
-- Diagnostics for connection state, snapshot age, and unavailable fields.
+The plugin only connects to `ws://127.0.0.1:47631`. It does not send game data to a remote service. Recommendation corpus downloads are performed by the desktop app.
 
-Win rates and recommendations will identify their source, patch version, population, and sample size. Unknown values will remain unknown rather than being guessed.
+## Development requirements
 
-## Requirements
-
-- Windows 10/11 for game integration
-- Node.js 20+
-- .NET SDK compatible with the plugin target
+- Windows 10/11 for game process and foreground-window detection
+- Node.js 22+
+- .NET 8 SDK for building the BepInEx plugin
+- BepInEx 5.4.21+ installed in the game for live data
 - The Bazaar installed through its supported launcher
 
-## Desktop development
+## Development
 
-```bash
+```powershell
 npm install
 npm run dev
 npm run dev:demo
 npm run typecheck
-npm run build
+dotnet build .\grimoire-plugin\Grimoire.Plugin.csproj --configuration Release
+npm run dist
 ```
+
+The Windows CI workflow builds the plugin and includes it in the installer.
+
+## Data quality and limitations
+
+- Live fields are read from the game main thread every 500 ms. Fields unavailable in the current game state are explicitly marked unavailable or not observed.
+- The plugin currently reads the player, run, board, stash, and current selection/shop model. It does not modify game state.
+- The recommendation score is a relative evidence ranking, not a win probability or causal effect.
+- Synergies represent card co-occurrence in successful builds, not a complete simulation of item rules or combat interactions.
+- The build corpus is cached locally for up to 20 hours.
+- Run history can miss log events that occurred before GRIMOIRE attached to Player.log. The game plugin supplies current state independently of the log parser.
+- Runtime member names can change with game patches. Always check plugin snapshot freshness and adapter warnings in Diagnostics after a game update.
 
 ## Design principles
 
 - No invented game data.
 - Versioned plugin-to-desktop contract.
 - Localhost-only bridge by default.
-- Graceful operation without the game plugin.
-- User-driven updates, never silent installer execution.
+- Graceful operation when the game plugin or an individual game field is unavailable.
+- User-driven plugin installation and updates.
+- No launcher credentials or account secrets are sent through the bridge.
 
 ## Disclaimer
 
