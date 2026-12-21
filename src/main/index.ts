@@ -20,6 +20,22 @@ let overlayShortcut: string | null = null;
 let overlayShortcutRegistered = false;
 let overlayForegroundActive: boolean | null = null;
 
+function positionOverlayForGame(): void {
+  if (!overlay || overlay.isDestroyed()) return;
+  const gameWindow = gameProcessMonitor.getStatus().windowBounds;
+  const display = gameWindow
+    ? screen.getDisplayMatching(gameWindow)
+    : screen.getPrimaryDisplay();
+  const bounds = display.bounds;
+  const current = overlay.getBounds();
+  if (
+    current.x !== bounds.x || current.y !== bounds.y ||
+    current.width !== bounds.width || current.height !== bounds.height
+  ) {
+    overlay.setBounds(bounds, false);
+  }
+}
+
 const OVERLAY_SHORTCUTS = [
   "Control+Shift+G",
   "Alt+Shift+G",
@@ -44,6 +60,7 @@ function showOverlay(): void {
     hideOverlay();
     return;
   }
+  positionOverlayForGame();
   overlay.setIgnoreMouseEvents(true, { forward: true });
   overlay.setAlwaysOnTop(true, "screen-saver");
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -240,6 +257,8 @@ app.whenReady().then(() => {
   gameProcessMonitor.subscribe(status => {
     dashboard?.webContents.send("grimoire:game-process-status", status);
     overlay?.webContents.send("grimoire:game-process-status", status);
+
+    if (status.foreground) positionOverlayForGame();
 
     if (overlayForegroundActive !== status.foreground) {
       overlayForegroundActive = status.foreground;
