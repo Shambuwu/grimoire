@@ -1,22 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import type { BridgeStatus, GameItem, GameProcessStatus, GameStateSnapshot, Observed } from "../../../shared/game-state";
 import type { BazaarCodexState } from "../../../shared/codex";
+import type { MatchHistoryState } from "../../../shared/match-history";
 import CodexView from "./CodexView";
+import HistoryView from "./HistoryView";
 
-type Section = "home" | "codex" | "journal" | "settings";
-type JournalNote = { id: string; text: string; createdAt: string };
+type Section = "home" | "codex" | "history" | "settings";
 type Preferences = { ambientMotion: boolean; compactCards: boolean };
 
 const DEFAULT_PREFERENCES: Preferences = { ambientMotion: true, compactCards: false };
-
-function readNotes(): JournalNote[] {
-  try {
-    const value = window.localStorage.getItem("grimoire.journal.v1");
-    return value ? (JSON.parse(value) as JournalNote[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 function readPreferences(): Preferences {
   try {
@@ -111,8 +103,9 @@ export default function App() {
   });
   const [activeSection, setActiveSection] = useState<Section>("home");
   const [codexState, setCodexState] = useState<BazaarCodexState>({ data: null, error: null, refreshing: false });
-  const [noteDraft, setNoteDraft] = useState("");
-  const [journalNotes, setJournalNotes] = useState<JournalNote[]>(readNotes);
+  const [matchHistoryState, setMatchHistoryState] = useState<MatchHistoryState>({
+    matches: [], currentMatch: null, logAvailable: false, lastCheckedAt: null, error: null
+  });
   const [preferences, setPreferences] = useState<Preferences>(readPreferences);
   const overlay = window.location.hash === "#/overlay";
 
@@ -133,16 +126,22 @@ export default function App() {
   useEffect(() => window.grimoire.onCodexUpdate(setCodexState), []);
 
   useEffect(() => {
+    window.grimoire.getMatchHistory().then(setMatchHistoryState).catch((error: unknown) => {
+      setMatchHistoryState((current) => ({
+        ...current,
+        error: error instanceof Error ? error.message : String(error)
+      }));
+    });
+    return window.grimoire.onMatchHistoryUpdate(setMatchHistoryState);
+  }, []);
+
+  useEffect(() => {
     if (activeSection === "codex") {
       window.grimoire.getCodex().then(setCodexState).catch((error: unknown) => {
         setCodexState((current) => ({ ...current, error: error instanceof Error ? error.message : String(error) }));
       });
     }
   }, [activeSection]);
-
-  useEffect(() => {
-    window.localStorage.setItem("grimoire.journal.v1", JSON.stringify(journalNotes));
-  }, [journalNotes]);
 
   useEffect(() => {
     window.localStorage.setItem("grimoire.preferences.v1", JSON.stringify(preferences));
@@ -181,15 +180,10 @@ export default function App() {
     });
   }
 
-  function addJournalNote(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = noteDraft.trim();
-    if (!text) return;
-    setJournalNotes((current) => [
-      { id: String(Date.now()), text, createdAt: new Date().toISOString() },
-      ...current
-    ]);
-    setNoteDraft("");
+  function refreshMatchHistory() {
+    window.grimoire.refreshMatchHistory().then(setMatchHistoryState).catch((error: unknown) => {
+      setMatchHistoryState((current) => ({ ...current, error: error instanceof Error ? error.message : String(error) }));
+    });
   }
 
   if (overlay) {
@@ -228,7 +222,7 @@ export default function App() {
           {([
             ["home", "Home"],
             ["codex", "Codex"],
-            ["journal", "Journal"],
+            ["history", "History"],
             ["settings", "Settings"]
           ] as [Section, string][]).map(([section, label]) => (
             <button
@@ -315,28 +309,10 @@ export default function App() {
           <CodexView state={codexState} onRefresh={refreshCodex} />
         )}
 
-        {activeSection === "journal" && (
-          <section className="content-page journal-page">
-            <div className="page-heading">
-              <div><span className="section-kicker">PRIVATE FIELD NOTES</span><h1>The <em>Journal.</em></h1><p>Keep track of builds, decisions, discoveries, and bargains worth remembering.</p></div>
-              <div className="codex-count"><strong>{journalNotes.length.toString().padStart(2, "0")}</strong><span>YOUR NOTES</span></div>
-            </div>
-            <form className="journal-composer" onSubmit={addJournalNote}>
-              <label htmlFor="journal-note">Write a field note</label>
-              <textarea id="journal-note" value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="A useful item combination, a close call, a plan for the next run…" rows={4} />
-              <div className="composer-footer"><span>Notes are stored locally on this device.</span><button className="primary-button" type="submit" disabled={!noteDraft.trim()}>SAVE NOTE <span>✦</span></button></div>
-            </form>
-            <div className="journal-list">
-              {journalNotes.length ? journalNotes.map((note) => (
-                <article className="journal-entry" key={note.id}>
-                  <div className="journal-date"><span>{new Date(note.createdAt).toLocaleDateString()}</span><small>{new Date(note.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></div>
-                  <p>{note.text}</p>
-                  <button className="delete-note" onClick={() => setJournalNotes((current) => current.filter((entry) => entry.id !== note.id))} aria-label="Delete note">×</button>
-                </article>
-              )) : <EmptyState title="The pages are waiting" >Your notes will appear here. Start with a build idea or something you learned in the market.</EmptyState>}
-            </div>
-          </section>
+        {activeSection === "history" && (
+          <HistoryView state={matchHistoryState} catalog={codexState.data} onRefresh={refreshMatchHistory} />
         )}
+
 
         {activeSection === "settings" && (
           <section className="content-page settings-page">
