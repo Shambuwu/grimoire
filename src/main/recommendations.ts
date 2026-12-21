@@ -372,6 +372,8 @@ function emptyState(hero: string | null, boardCardIds: string[], loading: boolea
 export class BazaarRecommendationService {
   private readonly cachePath: string;
   private corpus: BuildCorpus | null = null;
+  private latestQuery: { hero: string | null; boardCardIds: string[]; stashCardIds: string[] } | null = null;
+  private listeners = new Set<(state: BazaarRecommendationState) => void>();
   private cachedAt = 0;
   private initialized = false;
   private initializePromise: Promise<void> | null = null;
@@ -383,15 +385,23 @@ export class BazaarRecommendationService {
     this.cachePath = join(userDataPath, "recommendations", "builds.json");
   }
 
+  subscribe(listener: (state: BazaarRecommendationState) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
   async getRecommendations(
     heroInput: string | null,
     boardInput: string[],
     stashInput: string[] = []
   ): Promise<BazaarRecommendationState> {
     await this.initialize();
-    const hero = normalizeHero(heroInput);
-    const boardCardIds = uniqueIds(boardInput);
-    const stashCardIds = uniqueIds(stashInput);
+    const query = {
+      hero: normalizeHero(heroInput),
+      boardCardIds: uniqueIds(boardInput),
+      stashCardIds: uniqueIds(stashInput)
+    };
+    this.latestQuery = query;
     const stale = !this.corpus || Date.now() - this.cachedAt > CACHE_TTL_MS;
 
     if (!this.corpus) {
@@ -400,31 +410,45 @@ export class BazaarRecommendationService {
       void this.refresh();
     }
 
+    return this.stateForQuery(query);
+  }
+
+  private stateForQuery(query: {
+    hero: string | null;
+    boardCardIds: string[];
+    stashCardIds: string[];
+  }): BazaarRecommendationState {
     if (!this.corpus) {
       return emptyState(
-        hero,
-        boardCardIds,
+        query.hero,
+        query.boardCardIds,
         this.loading,
         this.lastError ?? "The public ten-win build feed is not available yet."
       );
     }
 
-    const heroBuilds = hero ? this.corpus.heroes[hero]?.builds ?? [] : [];
-    const ownedIds = new Set([...boardCardIds, ...stashCardIds]);
+    const heroBuilds = query.hero ? this.corpus.heroes[query.hero]?.builds ?? [] : [];
+    const ownedIds = new Set([...query.boardCardIds, ...query.stashCardIds]);
     return {
-      hero,
-      boardCardIds,
-      synergies: deriveSynergies(heroBuilds, boardCardIds, stashCardIds, ownedIds),
+      hero: query.hero,
+      boardCardIds: query.boardCardIds,
+      synergies: deriveSynergies(heroBuilds, query.boardCardIds, query.stashCardIds, ownedIds),
       topCards: deriveTopCards(heroBuilds, ownedIds),
       corpusGeneratedAt: this.corpus.generatedAt,
       windowStart: this.corpus.windowStart,
       windowEnd: this.corpus.windowEnd,
       corpusBuildCount: heroBuilds.length,
-      stale: !this.corpus || Date.now() - this.cachedAt > CACHE_TTL_MS,
+      stale: Date.now() - this.cachedAt > CACHE_TTL_MS,
       loading: this.loading,
       error: this.lastError,
       source: "BazaarPlusPlus ten-win build corpus"
     };
+  }
+
+  private publish(): void {
+    if (!this.latestQuery) return;
+    const state = this.stateForQuery(this.latestQuery);
+    for (const listener of this.listeners) listener(state);
   }
 
   async refresh(): Promise<void> {
@@ -451,6 +475,7 @@ export class BazaarRecommendationService {
       .finally(() => {
         this.loading = false;
         this.refreshPromise = null;
+        this.publish();
       });
     return this.refreshPromise;
   }
