@@ -32,10 +32,18 @@ app.whenReady().then(() => {
   createWindows();
   bridge.start();
   ipcMain.handle("grimoire:get-state", () => bridge.getLatest());
+  ipcMain.handle("grimoire:get-bridge-status", () => bridge.getStatus());
+
   bridge.subscribe(snapshot => {
     dashboard?.webContents.send("grimoire:state", snapshot);
     overlay?.webContents.send("grimoire:state", snapshot);
   });
+
+  bridge.subscribeStatus(status => {
+    dashboard?.webContents.send("grimoire:bridge-status", status);
+    overlay?.webContents.send("grimoire:bridge-status", status);
+  });
+
   if (process.env.GRIMOIRE_DEMO === "1") {
     let sequence = 1;
     setInterval(() => {
@@ -44,10 +52,12 @@ app.whenReady().then(() => {
       overlay?.webContents.send("grimoire:state", snapshot);
     }, 1000);
   }
+
   globalShortcut.register("Control+Shift+G", () => {
     if (overlay?.isVisible()) overlay.hide(); else overlay?.show();
   });
 });
+
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindows(); });
 app.on("will-quit", () => { globalShortcut.unregisterAll(); bridge.stop(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
