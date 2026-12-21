@@ -82,7 +82,7 @@ function RecommendationRow({
         <strong>{cardName(item.cardId, catalog)}</strong>
         <small>
           {section === "synergy"
-            ? `WITH YOUR BOARD · ${numberText(item.supportingTenWinRuns)} 10-WIN RUNS`
+            ? `WITH YOUR BUILD · ${numberText(item.supportingTenWinRuns)} 10-WIN RUNS`
             : `${numberText(item.supportingTenWinRuns)} 10-WIN RUNS · ${numberText(item.supportingBuilds)} BUILDS`}
         </small>
       </span>
@@ -170,7 +170,7 @@ function DetailCard({
       {section === "synergy" ? (
         <div className="advisor-contributions">
           <div className="advisor-contributions-heading">
-            <strong>FOUND WITH YOUR BOARD</strong>
+            <strong>FOUND WITH YOUR BUILD</strong>
             <small>Shared successful builds</small>
           </div>
           {item.contributions.length ? item.contributions.map((contribution) => (
@@ -308,7 +308,6 @@ export default function OverlayRecommendations({
         ref={panelRef}
         className={"overlay-advisor-panel" + (collapsed ? " collapsed" : "")}
         style={{ height: collapsed ? undefined : panelHeight }}
-        onMouseEnter={() => undefined}
       >
         <header className="overlay-advisor-header">
           <div className="overlay-advisor-heading">
