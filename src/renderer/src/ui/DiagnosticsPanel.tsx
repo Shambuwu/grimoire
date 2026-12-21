@@ -105,6 +105,7 @@ export default function DiagnosticsPanel() {
   }
 
   const overlay = report?.overlay;
+  const gameProcess = report?.gameProcess;
   const recorder = report?.matchRecorder;
   const latestLogs = logs.slice(-28).reverse();
 
@@ -144,10 +145,16 @@ export default function DiagnosticsPanel() {
           <small>CURRENT RUN</small>
           <strong>{recorder?.currentMatchStatus?.toUpperCase() ?? "NONE"}</strong>
         </div>
+        <div>
+          <small>FOREGROUND APP</small>
+          <strong className={gameProcess?.foreground ? "ok" : "warn"}>
+            {!gameProcess?.supported ? "UNSUPPORTED" : gameProcess.foreground ? "THE BAZAAR" : gameProcess.running ? "OTHER APP" : "GAME CLOSED"}
+          </strong>
+        </div>
       </div>
 
       <div className="diagnostics-actions">
-        <button className="diagnostics-button primary" onClick={() => void toggleOverlay()} disabled={busy || !overlay?.created}>
+        <button className="diagnostics-button primary" onClick={() => void toggleOverlay()} disabled={busy || !overlay?.created || (!overlay?.visible && !gameProcess?.foreground)}>
           {overlay?.visible ? "Hide overlay" : "Show overlay"}
         </button>
         <button className="diagnostics-button" onClick={() => void copyReport()} disabled={busy}>
