@@ -454,6 +454,7 @@ export class BazaarRecommendationService {
   async refresh(): Promise<void> {
     if (this.refreshPromise) return this.refreshPromise;
     this.loading = true;
+    this.lastError = null;
     this.refreshPromise = this.fetchLatest()
       .then(async (corpus) => {
         await mkdir(dirname(this.cachePath), { recursive: true });
