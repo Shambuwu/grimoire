@@ -162,7 +162,7 @@ function parseCorpus(value: unknown): BuildCorpus | null {
   if (!isRecord(value) || value.schema_version !== 2 || value.kind !== "ten_win_builds") return null;
 
   const generatedAt = typeof value.generated_at === "string" &&
-    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(value.generated_at) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value.generated_at) &&
     !Number.isNaN(Date.parse(value.generated_at)) &&
     new Date(value.generated_at).toISOString().replace(".000Z", "Z") === value.generated_at
     ? value.generated_at
@@ -674,7 +674,7 @@ export class BazaarRecommendationService {
     const response = await fetch(CORPUS_URL, {
       headers: {
         "Accept": "application/json",
-        "User-Agent": "GRIMOIRE-KZS/0.1.4"
+        "User-Agent": "GRIMOIRE-KZS/0.1.6"
       },
       signal: AbortSignal.timeout(25000)
     });
