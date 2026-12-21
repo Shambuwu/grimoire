@@ -152,6 +152,9 @@ export default function App() {
   const snapshotStash = snapshot?.items.stash.availability === "available"
     ? snapshot.items.stash.value ?? []
     : [];
+  const snapshotShop = snapshot?.items.shop.availability === "available"
+    ? snapshot.items.shop.value ?? []
+    : [];
   const observedBoardIds = observedRunBoard
     .filter((item) => item.zone === "hand" && item.templateId)
     .map((item) => item.templateId as string);
@@ -164,16 +167,21 @@ export default function App() {
   const liveStashIds = snapshotStash
     .map((item) => item.definitionId)
     .filter((id): id is string => !!id);
+  const liveShopIds = snapshotShop
+    .map((item) => item.definitionId)
+    .filter((id): id is string => !!id);
   // Once the live adapter is present, its current game model is authoritative.
   // Player.log remains a fallback for installations where the plugin is absent.
   const liveAdapterAvailable = snapshot?.game.detected === true;
   const recommendationBoardIds = [...new Set(liveAdapterAvailable ? liveBoardIds : observedBoardIds)];
   const recommendationStashIds = [...new Set(liveAdapterAvailable ? liveStashIds : observedStashIds)];
+  const recommendationShopIds = [...new Set(liveAdapterAvailable ? liveShopIds : [])];
   const recommendationHero = liveAdapterAvailable
     ? (snapshot?.run.hero.availability === "available" ? snapshot.run.hero.value : null)
     : (currentMatch?.hero ?? null);
   const recommendationBoardKey = recommendationBoardIds.join("|");
   const recommendationStashKey = recommendationStashIds.join("|");
+  const recommendationShopKey = recommendationShopIds.join("|");
 
   useEffect(() => {
     if (!overlay) return;
@@ -182,7 +190,8 @@ export default function App() {
     window.grimoire.getRecommendations(
       recommendationHero,
       recommendationBoardIds,
-      recommendationStashIds
+      recommendationStashIds,
+      recommendationShopIds
     ).then((result) => {
       if (!cancelled && result) setRecommendationState(result);
     }).catch((error: unknown) => {
@@ -193,7 +202,7 @@ export default function App() {
       }));
     });
     return () => { cancelled = true; };
-  }, [overlay, recommendationHero, recommendationBoardKey, recommendationStashKey]);
+  }, [overlay, recommendationHero, recommendationBoardKey, recommendationStashKey, recommendationShopKey]);
 
   const isDemo = snapshot?.diagnostics.adapter === "demo-adapter";
   const isConnected = (bridgeStatus.pluginConnected || snapshot?.game.detected === true) && !isDemo;
@@ -250,7 +259,8 @@ export default function App() {
     window.grimoire.refreshRecommendations(
       recommendationHero,
       recommendationBoardIds,
-      recommendationStashIds
+      recommendationStashIds,
+      recommendationShopIds
     ).then((result) => {
       if (result) setRecommendationState(result);
     }).catch((error: unknown) => {
