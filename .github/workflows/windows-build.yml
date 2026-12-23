@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, kzs/validate-live-snapshots]
+    branches: [main, kzs/validate-live-snapshots, kzs/unavailable-live-fields]
   workflow_dispatch:
 
 permissions:

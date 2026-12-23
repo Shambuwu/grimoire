@@ -139,3 +139,64 @@ test("late advisor results cannot render against a newer or disconnected run con
   assert.deepEqual(pending.synergies, []);
   assert.equal(pending.loading, true);
 });
+
+test("diagnostic health distinguishes incompatible hello, invalid data and recovery", async () => {
+  await withBridge(async (bridge, connect) => {
+    const socket = await connect();
+    await send(socket, {...hello, schemaVersion: 999});
+    assert.equal(bridge.getHealth().lastRejection?.reason, "schema-mismatch");
+    assert.equal(bridge.getStatus().pluginConnected, false);
+    await send(socket, hello);
+    assert.equal(bridge.getHealth().lastRejection, null);
+    await send(socket, {...snapshot(), items: {}});
+    assert.equal(bridge.getHealth().lastRejection?.reason, "invalid-snapshot");
+    await send(socket, snapshot(1, Date.now() - 10000));
+    assert.equal(bridge.getHealth().lastRejection?.reason, "stale-snapshot");
+    await send(socket, snapshot(1));
+    assert.equal(bridge.getHealth().lastRejection, null);
+    await send(socket, snapshot(1));
+    assert.equal(bridge.getHealth().lastRejection?.reason, "out-of-order");
+    const stranger = await connect();
+    await send(stranger, {...hello, schemaVersion: 999});
+    assert.equal(bridge.getHealth().lastRejection?.reason, "out-of-order");
+    await send(socket, snapshot(2));
+    assert.equal(bridge.getHealth().lastRejection, null);
+  });
+});
+
+test("diagnostic guidance distinguishes missing plugin, schema mismatch, stale time and partial run data", async () => {
+  const { bridgeGuidance } = await import("../src/shared/bridge-guidance.ts");
+  const report = {
+    bridge: { pluginConnected: false, lastSnapshotAt: null },
+    bridgeHealth: { listener: "listening", lastRejection: null },
+    gameProcess: { running: true },
+    gameAdapter: { snapshotAt: null, ageMs: null, gameDetected: true,
+      fields: { hero: "available", board: "available", stash: "available" } }
+  };
+  assert.equal(bridgeGuidance(report).label, "NOT CONNECTED");
+  report.bridgeHealth.lastRejection = { reason: "schema-mismatch", at: new Date().toISOString() };
+  assert.equal(bridgeGuidance(report).label, "INCOMPATIBLE PLUGIN");
+  report.bridgeHealth.lastRejection = null;
+  report.bridge.pluginConnected = true;
+  assert.equal(bridgeGuidance(report).label, "NO SNAPSHOTS");
+  report.bridge.lastSnapshotAt = report.gameAdapter.snapshotAt = new Date().toISOString();
+  report.gameAdapter.ageMs = -1;
+  assert.equal(bridgeGuidance(report).label, "STALE SNAPSHOTS");
+  report.gameAdapter.ageMs = LIVE_SNAPSHOT_MAX_AGE_MS;
+  assert.equal(bridgeGuidance(report).label, "STALE SNAPSHOTS");
+  report.gameAdapter.ageMs = 100;
+  report.gameAdapter.gameDetected = false;
+  assert.equal(bridgeGuidance(report).label, "WAITING FOR GAME STATE");
+  report.gameAdapter.gameDetected = true;
+  report.gameAdapter.fields.stash = "unavailable";
+  assert.equal(bridgeGuidance(report).label, "PARTIAL LIVE DATA");
+  report.gameAdapter.fields.stash = "not-observed";
+  assert.equal(bridgeGuidance(report).label, "PARTIAL LIVE DATA");
+  report.gameAdapter.fields.stash = "available";
+  report.gameAdapter.fields.hero = "not-observed";
+  assert.equal(bridgeGuidance(report).label, "NO RUN OBSERVED");
+  report.gameAdapter.fields.hero = "available";
+  assert.equal(bridgeGuidance(report).ok, true);
+  report.bridgeHealth.listener = "unavailable";
+  assert.equal(bridgeGuidance(report).label, "BRIDGE UNAVAILABLE");
+});

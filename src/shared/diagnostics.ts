@@ -61,6 +61,12 @@ export interface GameAdapterDiagnostics {
   };
 }
 
+export type BridgeRejection = "schema-mismatch" | "invalid-snapshot" | "out-of-order" | "stale-snapshot" | "malformed-json";
+export interface BridgeHealth {
+  listener: "starting" | "listening" | "unavailable" | "stopped";
+  lastRejection: { reason: BridgeRejection; at: string } | null;
+}
+
 export interface GrimoireDiagnosticsReport {
   app: {
     name: "GRIMOIRE";
@@ -72,6 +78,7 @@ export interface GrimoireDiagnosticsReport {
   overlay: OverlayRuntimeDiagnostics;
   gameProcess: GameProcessStatus;
   bridge: BridgeStatus;
+  bridgeHealth: BridgeHealth;
   gameAdapter: GameAdapterDiagnostics;
   matchRecorder: MatchRecorderDiagnostics;
   recentLogs: GrimoireLogLine[];

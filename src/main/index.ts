@@ -106,7 +106,7 @@ function getGameAdapterDiagnostics() {
   const parsedAt = Date.parse(snapshot.capturedAt);
   return {
     snapshotAt: snapshot.capturedAt,
-    ageMs: Number.isFinite(parsedAt) ? Math.max(0, Date.now() - parsedAt) : null,
+    ageMs: Number.isFinite(parsedAt) ? Date.now() - parsedAt : null,
     adapter: snapshot.diagnostics.adapter,
     gameDetected: snapshot.game.detected,
     phase: snapshot.game.phase.value,
@@ -142,6 +142,7 @@ function diagnosticReport(): GrimoireDiagnosticsReport {
     overlay: getOverlayDiagnostics(),
     gameProcess: gameProcessMonitor.getStatus(),
     bridge: bridge.getStatus(),
+    bridgeHealth: bridge.getHealth(),
     gameAdapter: getGameAdapterDiagnostics(),
     matchRecorder: matchHistory?.getDiagnostics() ?? {
       logAvailable: false,
