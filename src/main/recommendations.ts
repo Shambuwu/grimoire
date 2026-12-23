@@ -332,7 +332,11 @@ function uniqueIds(values: string[]): string[] {
   return [...new Set(values.filter((id) => typeof id === "string" && GUID_PATTERN.test(id)).map(normalizeCardId))];
 }
 
-function rankEvidence(evidence: CardEvidence[], limit = MAX_RECOMMENDATIONS): BazaarCardRecommendation[] {
+function rankEvidence(
+  evidence: CardEvidence[],
+  limit = MAX_RECOMMENDATIONS,
+  candidates?: ReadonlySet<string>
+): BazaarCardRecommendation[] {
   if (!evidence.length) return [];
   evidence.sort((a, b) =>
     b.weightedSupport - a.weightedSupport ||
@@ -341,7 +345,10 @@ function rankEvidence(evidence: CardEvidence[], limit = MAX_RECOMMENDATIONS): Ba
   );
 
   const maximum = evidence[0].weightedSupport || 1;
-  return evidence.slice(0, limit).map((item) => ({
+  // Keep the relative score anchored to the full evidence pool, but apply the
+  // candidate filter before truncating so valid shop offers are not discarded.
+  const ranked = candidates ? evidence.filter((item) => candidates.has(item.cardId)) : evidence;
+  return ranked.slice(0, limit).map((item) => ({
     cardId: item.cardId,
     score: Math.max(1, Math.min(100, Math.round((item.weightedSupport / maximum) * 100))),
     supportingBuilds: item.supportingBuilds,
@@ -430,7 +437,11 @@ function createEvidence(cardId: string): CardEvidence {
   };
 }
 
-function deriveTopCards(builds: CorpusBuild[], ownedIds: Set<string>): BazaarCardRecommendation[] {
+function deriveTopCards(
+  builds: CorpusBuild[],
+  ownedIds: Set<string>,
+  candidates?: ReadonlySet<string>
+): BazaarCardRecommendation[] {
   const byCard = new Map<string, CardEvidence>();
   for (const build of builds) {
     const weight = buildEvidenceWeight(build.stats);
@@ -444,14 +455,15 @@ function deriveTopCards(builds: CorpusBuild[], ownedIds: Set<string>): BazaarCar
       byCard.set(cardId, item);
     }
   }
-  return rankEvidence([...byCard.values()]);
+  return rankEvidence([...byCard.values()], candidates?.size ?? MAX_RECOMMENDATIONS, candidates);
 }
 
 function deriveSynergies(
   builds: CorpusBuild[],
   boardIds: string[],
   stashIds: string[],
-  ownedIds: Set<string>
+  ownedIds: Set<string>,
+  candidates?: ReadonlySet<string>
 ): BazaarCardRecommendation[] {
   const selectedIds = uniqueIds([...boardIds, ...stashIds]);
   if (selectedIds.length === 0) return [];
@@ -500,7 +512,7 @@ function deriveSynergies(
     }
   }
 
-  return rankEvidence([...byCard.values()]);
+  return rankEvidence([...byCard.values()], candidates?.size ?? MAX_RECOMMENDATIONS, candidates);
 }
 
 function deriveShopPicks(
@@ -513,11 +525,12 @@ function deriveShopPicks(
   const offers = uniqueIds(shopIds).filter((id) => !ownedIds.has(id));
   if (!offers.length || !builds.length) return [];
 
+  const candidates = new Set(offers);
   const synergyById = new Map(
-    deriveSynergies(builds, boardIds, stashIds, ownedIds).map((item) => [item.cardId, item] as const)
+    deriveSynergies(builds, boardIds, stashIds, ownedIds, candidates).map((item) => [item.cardId, item] as const)
   );
   const topById = new Map(
-    deriveTopCards(builds, ownedIds).map((item) => [item.cardId, item] as const)
+    deriveTopCards(builds, ownedIds, candidates).map((item) => [item.cardId, item] as const)
   );
 
   const ranked = offers.flatMap((cardId) => {
