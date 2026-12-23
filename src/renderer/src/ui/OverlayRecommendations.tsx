@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent } from "react";
+import type { RecommendationContext } from "../../../shared/recommendation-context";
 import type { BazaarCodexSnapshot } from "../../../shared/codex";
 import type {
   BazaarCardContribution,
@@ -226,10 +227,12 @@ function DetailCard({
 
 export default function OverlayRecommendations({
   state,
+  context,
   catalog,
   onRefresh
 }: {
   state: BazaarRecommendationState;
+  context: RecommendationContext;
   catalog: BazaarCodexSnapshot | null;
   onRefresh: () => void;
 }) {
@@ -319,7 +322,7 @@ export default function OverlayRecommendations({
         <div className="advisor-waiting">
           <span>◈</span>
           <strong>Waiting for hero detection</strong>
-          <p>Start a run with GRIMOIRE open. The Bazaar log supplies the hero and current board; BazaarPlusPlus supplies the build evidence.</p>
+          <p>Start a run with GRIMOIRE open. Live data may supply the hero and inventory; Player.log can only provide last-observed evidence.</p>
         </div>
       </aside>
     );
@@ -389,6 +392,17 @@ export default function OverlayRecommendations({
             {state.loading && !state.corpusGeneratedAt ? (
               <div className="advisor-empty">Loading Bazaar build data…</div>
             ) : null}
+            {context.source === "player-log" ? (
+              <div className="advisor-feed-warning"><strong>LAST OBSERVED · PLAYER.LOG</strong><span>Build evidence can be incomplete or out of date. Current shop offers are unavailable.</span></div>
+            ) : context.source === "live" && !context.contextual ? (
+              <div className="advisor-feed-warning"><strong>LIVE BUILD CONTEXT INCOMPLETE</strong><span>Board: {context.board}; stash: {context.stash}. Contextual advice is withheld, not treated as an empty build.</span></div>
+            ) : null}
+            {context.source === "live" && context.shop !== "available" ? (
+              <div className="advisor-empty">Current offers {context.shop === "not-observed" ? "not observed" : "unavailable"}.</div>
+            ) : null}
+            {context.source === "live" && context.contextual && context.shop === "available" && !context.shopIds.length ? (
+              <div className="advisor-empty">No current item offers observed.</div>
+            ) : null}
             {state.shopCardIds.length > 0 ? (
               <section className="advisor-category">
                 <div className="advisor-category-heading">
@@ -426,8 +440,8 @@ export default function OverlayRecommendations({
 
             <section className="advisor-category">
               <div className="advisor-category-heading">
-                <strong>SYNERGIES THIS RUN</strong>
-                <small>Cards that appear with your current build in successful builds</small>
+                <strong>{context.source === "player-log" ? "LAST OBSERVED SYNERGIES" : "SYNERGIES THIS RUN"}</strong>
+                <small>{context.source === "player-log" ? "Cards that appear with last-observed items in successful builds" : "Cards that appear with your current build in successful builds"}</small>
               </div>
               {synergies.length ? (
                 <div className="advisor-recommendation-list">
@@ -450,7 +464,9 @@ export default function OverlayRecommendations({
                 </div>
               ) : (
                 <div className="advisor-empty">
-                  {state.hero
+                  {!context.contextual
+                    ? "Waiting for sufficient build evidence."
+                    : state.hero
                     ? (state.boardCardIds.length || state.stashCardIds.length)
                       ? "No overlapping ten-win builds for the currently observed build."
                       : "Synergies appear when GRIMOIRE observes items in your build."

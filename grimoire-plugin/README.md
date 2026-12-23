@@ -35,3 +35,9 @@ dotnet build .\Grimoire.Plugin.csproj --configuration Release
 Output: `bin/Release/netstandard2.1/Grimoire.Plugin.dll`.
 
 The desktop installer bundles this DLL. In GRIMOIRE, use **Settings → The Bazaar game plugin → Install / update game plugin** and select the game folder containing `TheBazaar.exe`. The plugin is copied into `BepInEx/plugins/GRIMOIRE`. Restart The Bazaar after installing or updating it.
+
+### Inventory availability
+
+A successful enumerable with zero item cards is an available empty inventory. A null/non-enumerable container result, unresolved entry, or unreadable item identity is unavailable, rather than silently publishing a partial or empty list. A selection containing resolved non-item entities may legitimately produce no item offers. The overlay withholds contextual rankings when the live board or stash cannot be read, while hero-level evidence can remain available. When no verified live snapshot is present, a running game with a readable Player.log and an in-progress record can supply **last-observed, partial** context, never current shop offers or a confirmed empty inventory. Real game validation is still required for reflected runtime shapes.
+
+Offline synthetic reader contract checks: `dotnet run --project tests/plugin-reader/PluginReader.Tests.csproj --configuration Release` from the repository root.

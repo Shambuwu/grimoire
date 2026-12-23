@@ -3,6 +3,7 @@ import { isLiveSnapshot, LIVE_SNAPSHOT_MAX_AGE_MS, type BridgeStatus, type GameP
 import type { BazaarCodexState } from "../../../shared/codex";
 import type { MatchHistoryState } from "../../../shared/match-history";
 import { recommendationsForQuery, type BazaarRecommendationState } from "../../../shared/recommendations";
+import { recommendationContext } from "../../../shared/recommendation-context";
 import CodexView from "./CodexView";
 import HistoryView from "./HistoryView";
 import OverlayRecommendations from "./OverlayRecommendations";
@@ -155,41 +156,9 @@ export default function App() {
     window.localStorage.setItem("grimoire.preferences.v1", JSON.stringify(preferences));
   }, [preferences]);
 
-  const currentMatch = matchHistoryState.currentMatch;
-  const observedRunBoard = currentMatch?.lastObservedBoard ?? [];
-  const snapshotBoard = snapshot?.items.board.availability === "available"
-    ? snapshot.items.board.value ?? []
-    : [];
-  const snapshotStash = snapshot?.items.stash.availability === "available"
-    ? snapshot.items.stash.value ?? []
-    : [];
-  const snapshotShop = snapshot?.items.shop.availability === "available"
-    ? snapshot.items.shop.value ?? []
-    : [];
-  const observedBoardIds = observedRunBoard
-    .filter((item) => item.zone === "hand" && item.templateId)
-    .map((item) => item.templateId as string);
-  const liveBoardIds = snapshotBoard
-    .map((item) => item.definitionId)
-    .filter((id): id is string => !!id);
-  const observedStashIds = observedRunBoard
-    .filter((item) => item.zone === "stash" && item.templateId)
-    .map((item) => item.templateId as string);
-  const liveStashIds = snapshotStash
-    .map((item) => item.definitionId)
-    .filter((id): id is string => !!id);
-  const liveShopIds = snapshotShop
-    .map((item) => item.definitionId)
-    .filter((id): id is string => !!id);
-  // Never use a retained snapshot after the plugin disconnects or stops
-  // publishing. Player.log remains the fallback when the live adapter is absent.
   const liveAdapterAvailable = isLiveSnapshot(snapshot, bridgeStatus);
-  const recommendationBoardIds = [...new Set(liveAdapterAvailable ? liveBoardIds : observedBoardIds)];
-  const recommendationStashIds = [...new Set(liveAdapterAvailable ? liveStashIds : observedStashIds)];
-  const recommendationShopIds = [...new Set(liveAdapterAvailable ? liveShopIds : [])];
-  const recommendationHero = liveAdapterAvailable
-    ? (snapshot?.run.hero.availability === "available" ? snapshot.run.hero.value : null)
-    : (currentMatch?.hero ?? null);
+  const context = recommendationContext(liveAdapterAvailable ? snapshot : null, matchHistoryState, gameProcessStatus.running);
+  const { hero: recommendationHero, boardIds: recommendationBoardIds, stashIds: recommendationStashIds, shopIds: recommendationShopIds } = context;
   const recommendationBoardKey = recommendationBoardIds.join("|");
   const recommendationStashKey = recommendationStashIds.join("|");
   const recommendationShopKey = recommendationShopIds.join("|");
@@ -294,6 +263,7 @@ export default function App() {
       <main className="grimoire-overlay-root">
         <OverlayRecommendations
           state={currentRecommendations}
+          context={context}
           catalog={codexState.data}
           onRefresh={refreshRecommendations}
         />

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, kzs/validate-live-snapshots]
   workflow_dispatch:
 
 permissions:
@@ -48,6 +48,12 @@ jobs:
 
       - name: Bridge regression tests
         run: npm run test:bridge
+
+      - name: Recommendation context regression tests
+        run: npm run test:context
+
+      - name: Plugin reader availability regression tests
+        run: dotnet run --project tests/plugin-reader/PluginReader.Tests.csproj --configuration Release
 
       - name: Build Windows installer
         run: npm run dist
