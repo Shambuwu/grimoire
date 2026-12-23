@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { BridgeStatus, GameProcessStatus, GameStateSnapshot } from "../../../shared/game-state";
+import { isLiveSnapshot, LIVE_SNAPSHOT_MAX_AGE_MS, type BridgeStatus, type GameProcessStatus, type GameStateSnapshot } from "../../../shared/game-state";
 import type { BazaarCodexState } from "../../../shared/codex";
 import type { MatchHistoryState } from "../../../shared/match-history";
-import type { BazaarRecommendationState } from "../../../shared/recommendations";
+import { recommendationsForQuery, type BazaarRecommendationState } from "../../../shared/recommendations";
 import CodexView from "./CodexView";
 import HistoryView from "./HistoryView";
 import OverlayRecommendations from "./OverlayRecommendations";
@@ -70,6 +70,7 @@ function ServiceGem({
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<GameStateSnapshot | null>(null);
+  const [, refreshSnapshotAge] = useState(0);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>({
     pluginConnected: false, pluginVersion: null, connectedAt: null, lastSnapshotAt: null
   });
@@ -114,6 +115,16 @@ export default function App() {
       stopGameProcess();
     };
   }, []);
+
+  // If the game stops publishing while its connection remains open, re-render
+  // exactly when the snapshot expires rather than waiting for another event.
+  useEffect(() => {
+    if (!snapshot) return;
+    const remaining = LIVE_SNAPSHOT_MAX_AGE_MS - (Date.now() - Date.parse(snapshot.capturedAt));
+    if (!Number.isFinite(remaining) || remaining <= 0) return;
+    const timer = setTimeout(() => refreshSnapshotAge((age) => age + 1), remaining);
+    return () => clearTimeout(timer);
+  }, [snapshot?.capturedAt]);
 
   useEffect(() => window.grimoire.onCodexUpdate(setCodexState), []);
 
@@ -172,15 +183,7 @@ export default function App() {
     .filter((id): id is string => !!id);
   // Never use a retained snapshot after the plugin disconnects or stops
   // publishing. Player.log remains the fallback when the live adapter is absent.
-  const snapshotAgeMs = snapshot
-    ? Date.now() - Date.parse(snapshot.capturedAt)
-    : Number.POSITIVE_INFINITY;
-  const liveAdapterAvailable =
-    bridgeStatus.pluginConnected &&
-    snapshot?.game.detected === true &&
-    Number.isFinite(snapshotAgeMs) &&
-    snapshotAgeMs >= 0 &&
-    snapshotAgeMs < 5000;
+  const liveAdapterAvailable = isLiveSnapshot(snapshot, bridgeStatus);
   const recommendationBoardIds = [...new Set(liveAdapterAvailable ? liveBoardIds : observedBoardIds)];
   const recommendationStashIds = [...new Set(liveAdapterAvailable ? liveStashIds : observedStashIds)];
   const recommendationShopIds = [...new Set(liveAdapterAvailable ? liveShopIds : [])];
@@ -194,7 +197,10 @@ export default function App() {
   useEffect(() => {
     if (!overlay) return;
     let cancelled = false;
-    setRecommendationState((current) => ({ ...current, loading: true, error: null }));
+    setRecommendationState((current) => ({
+      ...recommendationsForQuery(current, recommendationHero, recommendationBoardIds, recommendationStashIds, recommendationShopIds),
+      loading: true, error: null
+    }));
     window.grimoire.getRecommendations(
       recommendationHero,
       recommendationBoardIds,
@@ -204,7 +210,7 @@ export default function App() {
       if (!cancelled && result) setRecommendationState(result);
     }).catch((error: unknown) => {
       if (!cancelled) setRecommendationState((current) => ({
-        ...current,
+        ...recommendationsForQuery(current, recommendationHero, recommendationBoardIds, recommendationStashIds, recommendationShopIds),
         loading: false,
         error: error instanceof Error ? error.message : String(error)
       }));
@@ -281,10 +287,13 @@ export default function App() {
   }
 
   if (overlay) {
+    const currentRecommendations = recommendationsForQuery(
+      recommendationState, recommendationHero, recommendationBoardIds, recommendationStashIds, recommendationShopIds
+    );
     return (
       <main className="grimoire-overlay-root">
         <OverlayRecommendations
-          state={recommendationState}
+          state={currentRecommendations}
           catalog={codexState.data}
           onRefresh={refreshRecommendations}
         />

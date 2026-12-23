@@ -1,29 +1,35 @@
 import { WebSocketServer, WebSocket } from "ws";
 import {
   GAME_STATE_SCHEMA_VERSION,
+  isGameStateSnapshot,
+  isFreshSnapshot,
   type BridgeStatus,
   type GameStateSnapshot
-} from "../shared/game-state";
+} from "../shared/game-state.ts";
 
 export class LocalGameBridge {
   private server: WebSocketServer | null = null;
   private latest: GameStateSnapshot | null = null;
   private listeners = new Set<(snapshot: GameStateSnapshot) => void>();
   private statusListeners = new Set<(status: BridgeStatus) => void>();
-  private pluginSockets = new Map<WebSocket, string | null>();
+  private pluginSocket: WebSocket | null = null;
+  private pluginVersion: string | null = null;
   private connectedAt: string | null = null;
 
   start(port = Number(process.env.GRIMOIRE_BRIDGE_PORT ?? 47631)) {
     if (this.server) return;
-    this.server = new WebSocketServer({ host: "127.0.0.1", port });
+    this.server = new WebSocketServer({ host: "127.0.0.1", port, maxPayload: 1024 * 1024 });
     this.server.on("connection", socket => this.handleConnection(socket));
     this.server.on("error", error => console.error("[bridge] server error", error));
   }
 
   stop() {
-    this.pluginSockets.clear();
+    this.pluginSocket = null;
+    this.pluginVersion = null;
     this.connectedAt = null;
+    this.latest = null;
     this.publishStatus();
+    this.server?.clients.forEach(socket => socket.terminate());
     this.server?.close();
     this.server = null;
   }
@@ -31,10 +37,9 @@ export class LocalGameBridge {
   getLatest() { return this.latest; }
 
   getStatus(): BridgeStatus {
-    const versions = Array.from(this.pluginSockets.values());
     return {
-      pluginConnected: versions.length > 0,
-      pluginVersion: versions.length ? versions[versions.length - 1] : null,
+      pluginConnected: this.pluginSocket !== null,
+      pluginVersion: this.pluginVersion,
       connectedAt: this.connectedAt,
       lastSnapshotAt: this.latest?.capturedAt ?? null
     };
@@ -56,56 +61,57 @@ export class LocalGameBridge {
   }
 
   private handleConnection(socket: WebSocket) {
+    let lastSequence = 0;
     socket.on("message", raw => {
       try {
-        const message = JSON.parse(raw.toString()) as {
-          schemaVersion?: number;
-          kind?: string;
-          client?: string;
-          pluginVersion?: string;
-          sequence?: number;
-          capturedAt?: string;
-          game?: GameStateSnapshot["game"];
-          run?: GameStateSnapshot["run"];
-          items?: GameStateSnapshot["items"];
-          diagnostics?: GameStateSnapshot["diagnostics"];
-        };
+        const message: unknown = JSON.parse(raw.toString());
+        if (typeof message !== "object" || message === null || Array.isArray(message)) return;
+        const header = message as Record<string, unknown>;
 
         if (
-          message.kind === "hello" &&
-          message.client === "grimoire-plugin" &&
-          message.schemaVersion === GAME_STATE_SCHEMA_VERSION
+          header.kind === "hello" &&
+          header.client === "grimoire-plugin" &&
+          header.schemaVersion === GAME_STATE_SCHEMA_VERSION
         ) {
-          this.pluginSockets.set(socket, typeof message.pluginVersion === "string" ? message.pluginVersion : null);
-          this.connectedAt = this.connectedAt ?? new Date().toISOString();
+          if (this.pluginSocket === socket) return;
+          const previous = this.pluginSocket;
+          this.pluginSocket = socket;
+          this.pluginVersion = typeof header.pluginVersion === "string" ? header.pluginVersion : null;
+          this.connectedAt = new Date().toISOString();
+          this.latest = null;
+          lastSequence = 0;
           this.publishStatus();
+          previous?.close(1000, "Plugin session replaced");
           return;
         }
 
-        if (message.schemaVersion !== GAME_STATE_SCHEMA_VERSION || message.kind !== "snapshot") return;
-        if (typeof message.sequence !== "number" || typeof message.capturedAt !== "string") return;
-        if (!message.game || !message.run || !message.items || !message.diagnostics) return;
-
-        const snapshot = message as GameStateSnapshot;
-        this.latest = snapshot;
-        this.listeners.forEach(listener => listener(snapshot));
+        // Only accept snapshots from the current handshaken session. Never
+        // publish malformed, out-of-order or expired values to the renderers.
+        if (this.pluginSocket !== socket || !isGameStateSnapshot(message) ||
+            message.sequence <= lastSequence || !isFreshSnapshot(message.capturedAt)) return;
+        lastSequence = message.sequence;
+        this.latest = message;
+        this.listeners.forEach(listener => listener(message));
         this.publishStatus();
-      } catch (error) {
-        console.warn("[bridge] rejected malformed message", error);
+      } catch {
+        console.warn("[bridge] rejected malformed message");
       }
     });
 
+    socket.on("error", error => console.warn("[bridge] socket error", error.message));
     socket.on("close", () => {
-      if (this.pluginSockets.delete(socket)) {
-        if (this.pluginSockets.size === 0) this.connectedAt = null;
-        this.publishStatus();
-      }
+      if (this.pluginSocket !== socket) return;
+      this.pluginSocket = null;
+      this.pluginVersion = null;
+      this.connectedAt = null;
+      this.latest = null;
+      this.publishStatus();
     });
 
     socket.send(JSON.stringify({
       kind: "bridge-status",
       connected: true,
-      pluginConnected: this.pluginSockets.size > 0,
+      pluginConnected: this.pluginSocket !== null,
       lastSnapshotAt: this.latest?.capturedAt ?? null
     }));
   }
