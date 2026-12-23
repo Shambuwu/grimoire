@@ -27,6 +27,11 @@ using (var capture = JsonDocument.Parse(reader.Capture()))
 {
     Check(capture, "board", "unavailable");
     Check(capture, "shop", "unavailable");
+    var warnings = capture.RootElement.GetProperty("diagnostics").GetProperty("warnings")
+        .EnumerateArray().Select(warning => warning.GetString()).ToArray();
+    if (!warnings.Contains("board card container did not return an enumerable result.") ||
+        !warnings.Contains("Shop selection entity could not be resolved."))
+        throw new Exception("Reader warnings must be valid JSON strings and preserve the cause.");
 }
 Data.Run.Player.Hand.Container.Result = new object[] { Tuple.Create(good, 0), Tuple.Create(bad, 1) };
 Data.CurrentState.SelectionSet = new[] { "good", "bad" };

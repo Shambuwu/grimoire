@@ -77,7 +77,7 @@ internal sealed class GameStateReader
         sb.Append(",\"shop\":").Append(ObservedItems(shop));
         sb.Append('}');
         sb.Append(",\"diagnostics\":{\"adapter\":\"grimoire-reflection-v1\",\"warnings\":")
-          .Append(JsonArray(warnings.Distinct().Take(8)));
+          .Append(JsonArray(warnings.Distinct().Take(8).Select(Quote)));
         sb.Append("}}");
         return sb.ToString();
     }
