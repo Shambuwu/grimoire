@@ -77,7 +77,7 @@ internal sealed class GameStateReader
         sb.Append(",\"shop\":").Append(ObservedItems(shop));
         sb.Append('}');
         sb.Append(",\"diagnostics\":{\"adapter\":\"grimoire-reflection-v1\",\"warnings\":")
-          .Append(JsonArray(warnings.Distinct().Take(8)));
+          .Append(JsonArray(warnings.Distinct().Take(8).Select(Quote)));
         sb.Append("}}");
         return sb.ToString();
     }
@@ -247,19 +247,31 @@ internal sealed class GameStateReader
         {
             var result = method.Invoke(container, null) as IEnumerable;
             if (result == null)
-                return InventoryRead.FromAvailable(new List<CardRead>());
+            {
+                warnings.Add(location + " card container did not return an enumerable result.");
+                return InventoryRead.Unavailable();
+            }
 
             var cards = new List<CardRead>();
             foreach (var pair in result)
             {
                 var card = Read(pair, "Item1") ?? Read(pair, "Key") ?? Read(pair, "Card");
+                if (card == null)
+                {
+                    warnings.Add(location + " card entry could not be resolved.");
+                    return InventoryRead.Unavailable();
+                }
                 if (!IsItemCard(card))
                     continue;
                 var socketValue = Read(pair, "Item2") ?? Read(pair, "Value");
                 var socket = ToNullableInt(socketValue);
                 var captured = ReadCard(card!, location, socket);
-                if (captured != null)
-                    cards.Add(captured);
+                if (captured == null)
+                {
+                    warnings.Add(location + " item identity could not be read.");
+                    return InventoryRead.Unavailable();
+                }
+                cards.Add(captured);
             }
             return InventoryRead.FromAvailable(cards);
         }
@@ -298,22 +310,38 @@ internal sealed class GameStateReader
         foreach (var entry in selections)
         {
             if (entry == null)
-                continue;
+            {
+                warnings.Add("Shop selection entry could not be resolved.");
+                return InventoryRead.Unavailable();
+            }
             try
             {
                 var instanceId = tryParse.Invoke(null, new object?[] { entry.ToString() });
                 if (instanceId == null)
-                    continue;
+                {
+                    warnings.Add("Shop selection identity could not be read.");
+                    return InventoryRead.Unavailable();
+                }
                 var entity = TryGetEntity(entities, instanceId);
+                if (entity == null)
+                {
+                    warnings.Add("Shop selection entity could not be resolved.");
+                    return InventoryRead.Unavailable();
+                }
                 if (!IsItemCard(entity))
                     continue;
                 var captured = ReadCard(entity!, "shop", null);
-                if (captured != null)
-                    cards.Add(captured);
+                if (captured == null)
+                {
+                    warnings.Add("Shop item identity could not be read.");
+                    return InventoryRead.Unavailable();
+                }
+                cards.Add(captured);
             }
             catch
             {
-                // A malformed selection item does not invalidate other shop entries.
+                warnings.Add("Shop selection item could not be read.");
+                return InventoryRead.Unavailable();
             }
         }
         return InventoryRead.FromAvailable(cards);
