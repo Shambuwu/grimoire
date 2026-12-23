@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { GrimoireDiagnosticsReport, GrimoireLogLine } from "../../../shared/diagnostics";
 
+import { bridgeGuidance } from "../../../shared/bridge-guidance";
+
 function timeText(value: string | null): string {
   if (!value) return "Not observed";
   const parsed = new Date(value);
@@ -109,6 +111,7 @@ export default function DiagnosticsPanel() {
   const bridge = report?.bridge;
   const adapter = report?.gameAdapter;
   const recorder = report?.matchRecorder;
+  const guidance = report ? bridgeGuidance(report) : null;
   const latestLogs = logs.slice(-28).reverse();
 
   return (
@@ -155,20 +158,23 @@ export default function DiagnosticsPanel() {
         </div>
         <div>
           <small>GAME PLUGIN</small>
-          <strong className={adapter?.ageMs != null && adapter.ageMs < 5000 ? "ok" : "warn"}>
-            {!bridge?.pluginConnected ? "NOT CONNECTED" : adapter?.ageMs == null ? "NO SNAPSHOTS" : adapter.ageMs < 5000 ? "FRESH SNAPSHOTS" : "STALE SNAPSHOTS"}
+          <strong className={guidance?.ok ? "ok" : "warn"}>
+            {guidance?.label ?? "CHECKING"}
           </strong>
         </div>
       </div>
 
+      {guidance && report ? <div className="bridge-notice"><span>ⓘ</span><p>{guidance.detail} Report as of {timeText(report.app.generatedAt)}; refresh to check again.</p></div> : null}
       {adapter ? (
         <div className="diagnostics-adapter">
           <div className="diagnostics-adapter-heading">
             <strong>LIVE GAME ADAPTER</strong>
-            <span>{adapter.adapter ?? "NO ADAPTER"} · {adapter.ageMs == null ? "NO SNAPSHOT" : adapter.ageMs < 5000 ? "FRESH" : "STALE"}</span>
+            <span>{adapter.adapter ?? "NO ADAPTER"} · {guidance?.label}</span>
           </div>
           <div className="diagnostics-adapter-meta">
+            <span>Plugin: {bridge?.pluginVersion ?? "Unknown"}</span>
             <span>Last snapshot: {timeText(adapter.snapshotAt)}</span>
+            {report?.bridgeHealth.lastRejection ? <span>Last rejection: {report.bridgeHealth.lastRejection.reason} · {timeText(report.bridgeHealth.lastRejection.at)}</span> : null}
             <span>Game detected: {adapter.gameDetected ? "YES" : "NO"}</span>
             <span>Phase: {adapter.phase ?? "Unknown"}</span>
             {adapter.ageMs != null ? <span>Age: {(adapter.ageMs / 1000).toFixed(1)}s</span> : null}

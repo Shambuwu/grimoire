@@ -7,6 +7,8 @@ import {
   type GameStateSnapshot
 } from "../shared/game-state.ts";
 
+import type { BridgeHealth, BridgeRejection } from "../shared/diagnostics";
+
 export class LocalGameBridge {
   private server: WebSocketServer | null = null;
   private latest: GameStateSnapshot | null = null;
@@ -15,15 +17,22 @@ export class LocalGameBridge {
   private pluginSocket: WebSocket | null = null;
   private pluginVersion: string | null = null;
   private connectedAt: string | null = null;
+  private health: BridgeHealth = { listener: "stopped", lastRejection: null };
 
   start(port = Number(process.env.GRIMOIRE_BRIDGE_PORT ?? 47631)) {
     if (this.server) return;
+    this.health = { listener: "starting", lastRejection: null };
     this.server = new WebSocketServer({ host: "127.0.0.1", port, maxPayload: 1024 * 1024 });
     this.server.on("connection", socket => this.handleConnection(socket));
-    this.server.on("error", error => console.error("[bridge] server error", error));
+    this.server.on("listening", () => { this.health.listener = "listening"; });
+    this.server.on("error", error => {
+      this.health.listener = "unavailable";
+      console.error("[bridge] server error", error);
+    });
   }
 
   stop() {
+    this.health = { listener: "stopped", lastRejection: null };
     this.pluginSocket = null;
     this.pluginVersion = null;
     this.connectedAt = null;
@@ -35,6 +44,15 @@ export class LocalGameBridge {
   }
 
   getLatest() { return this.latest; }
+
+  getHealth(): BridgeHealth {
+    return { ...this.health, lastRejection: this.health.lastRejection && { ...this.health.lastRejection } };
+  }
+
+  private reject(reason: BridgeRejection) {
+    // Never capture raw packets, arbitrary metadata or payload contents.
+    this.health.lastRejection = { reason, at: new Date().toISOString() };
+  }
 
   getStatus(): BridgeStatus {
     return {
@@ -68,17 +86,18 @@ export class LocalGameBridge {
         if (typeof message !== "object" || message === null || Array.isArray(message)) return;
         const header = message as Record<string, unknown>;
 
-        if (
-          header.kind === "hello" &&
-          header.client === "grimoire-plugin" &&
-          header.schemaVersion === GAME_STATE_SCHEMA_VERSION
-        ) {
+        if (header.kind === "hello" && header.client === "grimoire-plugin") {
+          if (header.schemaVersion !== GAME_STATE_SCHEMA_VERSION) {
+            if (!this.pluginSocket || this.pluginSocket === socket) this.reject("schema-mismatch");
+            return;
+          }
           if (this.pluginSocket === socket) return;
           const previous = this.pluginSocket;
           this.pluginSocket = socket;
           this.pluginVersion = typeof header.pluginVersion === "string" ? header.pluginVersion : null;
           this.connectedAt = new Date().toISOString();
           this.latest = null;
+          this.health.lastRejection = null;
           lastSequence = 0;
           this.publishStatus();
           previous?.close(1000, "Plugin session replaced");
@@ -87,13 +106,17 @@ export class LocalGameBridge {
 
         // Only accept snapshots from the current handshaken session. Never
         // publish malformed, out-of-order or expired values to the renderers.
-        if (this.pluginSocket !== socket || !isGameStateSnapshot(message) ||
-            message.sequence <= lastSequence || !isFreshSnapshot(message.capturedAt)) return;
+        if (this.pluginSocket !== socket) return;
+        if (!isGameStateSnapshot(message)) { this.reject("invalid-snapshot"); return; }
+        if (message.sequence <= lastSequence) { this.reject("out-of-order"); return; }
+        if (!isFreshSnapshot(message.capturedAt)) { this.reject("stale-snapshot"); return; }
+        this.health.lastRejection = null;
         lastSequence = message.sequence;
         this.latest = message;
         this.listeners.forEach(listener => listener(message));
         this.publishStatus();
       } catch {
+        if (this.pluginSocket === socket) this.reject("malformed-json");
         console.warn("[bridge] rejected malformed message");
       }
     });
