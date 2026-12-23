@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { open, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { open, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type {
   MatchBoardItem,
   MatchHistoryState,
@@ -74,6 +75,8 @@ export class MatchHistoryService {
 
   private fileOffset = 0;
   private fileInitialized = false;
+  private fileIdentity: string | null = null;
+  private decoder = new StringDecoder("utf8");
   private carry = "";
   private fileAvailable = false;
   private error: string | null = null;
@@ -237,9 +240,11 @@ export class MatchHistoryService {
 
     try {
       await this.ready;
-      let info;
+      let handle;
       try {
-        info = await stat(this.logPath);
+        // Read metadata from the same open handle used below. The path can
+        // change to a replacement log between a path stat and an open.
+        handle = await open(this.logPath, "r");
       } catch (error) {
         const code = (error as NodeJS.ErrnoException)?.code;
         this.fileAvailable = false;
@@ -251,65 +256,73 @@ export class MatchHistoryService {
         return;
       }
 
-      const becameAvailable = !this.fileAvailable;
-      this.fileAvailable = true;
-      this.error = null;
-      this.lastCheckedAt = new Date().toISOString();
+      try {
+        const info = await handle.stat();
+        const identity = info.ino !== 0 ? `${info.dev}:${info.ino}`
+          : info.birthtimeMs > 0 ? `birth:${info.birthtimeMs}` : null;
+        const becameAvailable = !this.fileAvailable;
+        this.fileAvailable = true;
+        this.error = null;
+        this.lastCheckedAt = new Date().toISOString();
 
-      if (!this.fileInitialized) {
-        // Do not turn old, untimestamped log lines into fake historical runs.
-        this.fileOffset = info.size;
-        this.fileInitialized = true;
-        this.carry = "";
-        console.info("[match-history] attached to Player.log tail; existing lines were not imported");
-        this.publish();
-        return;
-      }
-
-      if (info.size < this.fileOffset) {
-        // Unity rotated/truncated Player.log. Start at the new file's beginning.
-        this.fileOffset = 0;
-        this.carry = "";
-        console.info("[match-history] Player.log rotated or truncated; following the new file");
-      }
-
-      if (info.size > this.fileOffset) {
-        const bytesToRead = Math.min(info.size - this.fileOffset, MAX_READ_BYTES_PER_POLL);
-        const buffer = Buffer.allocUnsafe(bytesToRead);
-        const handle = await open(this.logPath, "r");
-        let bytesRead = 0;
-        try {
-          ({ bytesRead } = await handle.read(buffer, 0, bytesToRead, this.fileOffset));
-        } finally {
-          await handle.close();
+        if (!this.fileInitialized) {
+          // Do not turn old, untimestamped log lines into fake historical runs.
+          this.fileOffset = info.size;
+          this.fileInitialized = true;
+          this.fileIdentity = identity;
+          this.carry = "";
+          this.decoder = new StringDecoder("utf8");
+          console.info("[match-history] attached to Player.log tail; existing lines were not imported");
+          this.publish();
+          return;
         }
 
-        if (bytesRead > 0) {
-          this.fileOffset += bytesRead;
-          this.carry += buffer.subarray(0, bytesRead).toString("utf8");
-          const lines = this.carry.split(/\r\n|\n|\r/);
-          this.carry = lines.pop() ?? "";
-          for (const line of lines) {
-            if (!line) continue;
-            this.linesSeen += 1;
-            await this.handleAllowlistedLine(line);
-          }
+        const replaced = identity !== null && this.fileIdentity !== null && identity !== this.fileIdentity;
+        this.fileIdentity = identity;
+        if (replaced || info.size < this.fileOffset) {
+          // A newly created log can already be larger than our old offset.
+          // Never skip the beginning based on size alone, or carry partial data
+          // across files.
+          this.fileOffset = 0;
+          this.carry = "";
+          this.decoder = new StringDecoder("utf8");
+          console.info("[match-history] Player.log rotated or truncated; following the new file");
+        }
 
-          // Unity occasionally leaves its final log line without a newline.
-          // Keep ordinary partial lines buffered, but a complete lifecycle
-          // marker is sufficient evidence to process that line immediately.
-          if (this.carry.includes(RUN_END_MARKER) || this.carry.includes(RUN_START_MARKER)) {
-            const terminalMarkerLine = this.carry;
-            this.carry = "";
-            this.linesSeen += 1;
-            await this.handleAllowlistedLine(terminalMarkerLine);
+        if (info.size > this.fileOffset) {
+          const bytesToRead = Math.min(info.size - this.fileOffset, MAX_READ_BYTES_PER_POLL);
+          const buffer = Buffer.allocUnsafe(bytesToRead);
+          const { bytesRead } = await handle.read(buffer, 0, bytesToRead, this.fileOffset);
+
+          if (bytesRead > 0) {
+            this.fileOffset += bytesRead;
+            this.carry += this.decoder.write(buffer.subarray(0, bytesRead));
+            const lines = this.carry.split(/\r\n|\n|\r/);
+            this.carry = lines.pop() ?? "";
+            for (const line of lines) {
+              if (!line) continue;
+              this.linesSeen += 1;
+              await this.handleAllowlistedLine(line);
+            }
+
+            // Unity occasionally leaves its final log line without a newline.
+            // Keep ordinary partial lines buffered, but a complete lifecycle
+            // marker is sufficient evidence to process that line immediately.
+            if (this.carry.includes(RUN_END_MARKER) || this.carry.includes(RUN_START_MARKER)) {
+              const terminalMarkerLine = this.carry;
+              this.carry = "";
+              this.linesSeen += 1;
+              await this.handleAllowlistedLine(terminalMarkerLine);
+            }
           }
         }
-      }
 
-      if (becameAvailable) {
-        console.info("[match-history] Player.log became available");
-        this.publish();
+        if (becameAvailable) {
+          console.info("[match-history] Player.log became available");
+          this.publish();
+        }
+      } finally {
+        await handle.close();
       }
     } catch {
       this.error = "The match recorder encountered a local log-reading error.";

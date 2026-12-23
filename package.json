@@ -8,6 +8,7 @@
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
+    "test:history": "node --experimental-strip-types --test tests/match-history.test.mjs",
     "dev": "electron-vite dev",
     "dev:demo": "cross-env GRIMOIRE_DEMO=1 electron-vite dev",
     "build": "electron-vite build",

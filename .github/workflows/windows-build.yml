@@ -40,6 +40,9 @@ jobs:
       - name: Build BepInEx game plugin
         run: dotnet build grimoire-plugin/Grimoire.Plugin.csproj --configuration Release --nologo
 
+      - name: Match history regression tests
+        run: npm run test:history
+
       - name: Verify Electron binary
         run: npx electron --version
 
