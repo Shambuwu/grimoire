@@ -1,10 +1,12 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type {
-  BazaarCardContribution,
-  BazaarCardRecommendation,
-  BazaarRecommendationState
-} from "../shared/recommendations";
+import {
+  normalizeRecommendationHero as normalizeHero,
+  normalizeRecommendationIds as uniqueIds,
+  type BazaarCardContribution,
+  type BazaarCardRecommendation,
+  type BazaarRecommendationState
+} from "../shared/recommendations.ts";
 
 const CORPUS_URL = "https://cdn.bazaarplusplus.com/metrics/v6/builds/latest.json";
 const CACHE_TTL_MS = 20 * 60 * 60 * 1000;
@@ -12,17 +14,6 @@ const CACHE_SCHEMA = 1;
 const MAX_RECOMMENDATIONS = 8;
 const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const HERO_KEYS = new Map<string, string>([
-  ["vanessa", "Vanessa"],
-  ["pygmalien", "Pygmalien"],
-  ["dooley", "Dooley"],
-  ["mak", "Mak"],
-  ["jules", "Jules"],
-  ["karnok", "Karnok"],
-  ["stelle", "Stelle"],
-  ["thedragons", "TheDragons"],
-  ["thedragon", "TheDragons"]
-]);
 
 interface BuildStats {
   completedRuns: number;
@@ -89,11 +80,6 @@ function readDate(value: unknown): string | null {
     : value;
 }
 
-function normalizeHero(hero: string | null | undefined): string | null {
-  if (!hero) return null;
-  const key = hero.trim().replace(/[\s_-]/g, "").toLowerCase();
-  return HERO_KEYS.get(key) ?? null;
-}
 
 function normalizeCardId(id: string): string {
   return id.toLowerCase();
@@ -328,9 +314,6 @@ function buildEvidenceWeight(stats: BuildStats): number {
   return stats.tenWinRuns * successSignal * qualitySignal;
 }
 
-function uniqueIds(values: string[]): string[] {
-  return [...new Set(values.filter((id) => typeof id === "string" && GUID_PATTERN.test(id)).map(normalizeCardId))];
-}
 
 function rankEvidence(evidence: CardEvidence[], limit = MAX_RECOMMENDATIONS): BazaarCardRecommendation[] {
   if (!evidence.length) return [];
