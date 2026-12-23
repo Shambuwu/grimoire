@@ -12,6 +12,7 @@
     "dev:demo": "cross-env GRIMOIRE_DEMO=1 electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
+    "test": "node --experimental-strip-types --test tests/recommendations.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "dist": "electron-vite build && electron-builder --publish never",
     "dist:dir": "electron-vite build && electron-builder --dir"

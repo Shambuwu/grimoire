@@ -43,6 +43,9 @@ jobs:
       - name: Verify Electron binary
         run: npx electron --version
 
+      - name: Recommendation regression tests
+        run: npm test
+
       - name: TypeScript checks
         run: npm run typecheck
 
