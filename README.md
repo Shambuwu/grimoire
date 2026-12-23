@@ -39,7 +39,7 @@ The plugin only connects to `ws://127.0.0.1:47631`. It does not send game data t
 ## Development
 
 ```powershell
-npm install
+npm ci
 npm run dev
 npm run dev:demo
 npm run typecheck
@@ -47,7 +47,7 @@ dotnet build .\grimoire-plugin\Grimoire.Plugin.csproj --configuration Release
 npm run dist
 ```
 
-The Windows CI workflow builds the plugin and includes it in the installer.
+The Windows CI workflow installs the exact dependency versions from package-lock.json, builds the plugin and includes it in the installer. To update dependencies intentionally, use npm install and commit the regenerated lockfile together with package.json.
 
 ## Data quality and limitations
 
